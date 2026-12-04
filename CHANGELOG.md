@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refresh compatible dependencies and paired CodeQL actions while retaining Node.js 22.19 support. Thanks @dependabot.
+- Simplify the contributor pull request template around the problem, impact, rationale, and evidence while retaining validation requirements in the contribution guide. Thanks @hannesrudolph.
+
 ## 0.1.3 — 2026-11-25
 
 **Highlights:** Preserve imported plugin behavior, report invalid commands before mutation, and speed up CLI startup and fresh consumer validation.
