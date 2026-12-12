@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Refresh compatible runtime and test dependencies and pin setup-node 7.2.0 in CI and release validation. Thanks @dependabot.
 - Refresh compatible dependencies and paired CodeQL actions while retaining Node.js 22.19 support. Thanks @dependabot.
 - Simplify the contributor pull request template around the problem, impact, rationale, and evidence while retaining validation requirements in the contribution guide. Thanks @hannesrudolph.
 
