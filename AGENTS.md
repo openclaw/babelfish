@@ -30,6 +30,12 @@ Python 3 must be available as `python3` for Hermes bridge tests.
 Always:
 
 - Add focused tests for compatibility or execution changes.
+- Keep explanatory comments and prose JSDoc out of source. Express compatibility
+  guarantees in code and tests.
+- Preserve legal and third-party notices, machine directives, type tags, and
+  wording required by a verified external contract. Keep generated and vendored
+  code, runtime strings, Python docstrings, and source-plugin fixtures intact.
+  The Hermes bridge includes tool descriptions in the registered schema.
 - Preserve transactional install and rollback behavior.
 - Update the README compatibility table and changelog when semantics change.
 - Use temporary directories and fixtures in tests.
