@@ -128,7 +128,6 @@ describe("Hermes decision-provider availability", () => {
 
   it("continues to later hook and request middleware callbacks after an observer fails", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "babelfish-observer-"));
-    // This checks observer results, not Python's cold-start latency.
     const config = { rootDir: root, installDir: root, python: "python3", timeoutMs: 10000, env: {} };
     const session = { sessionId: "observer" };
     const { invokeHermesHook, invokeHermesMiddleware, releaseHermesBridge } = await import("./hermes-python.js");

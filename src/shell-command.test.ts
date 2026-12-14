@@ -717,7 +717,7 @@ describe("spawnShellCommand", () => {
     } finally {
       terminateShellProcessTree(child, process.platform, "SIGKILL");
       if (workerPid) {
-        try { process.kill(workerPid, "SIGKILL"); } catch { /* Already exited. */ }
+        try { process.kill(workerPid, "SIGKILL"); } catch {}
       }
     }
   }, 20_000);

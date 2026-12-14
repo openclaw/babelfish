@@ -18,8 +18,6 @@ export function verifyReleaseTag(root, tag, source, tagObject) {
     cwd: root, encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, timeout: 30_000, maxBuffer: 1024 * 1024,
   });
   assert.equal(result.status, 0, `release tag signature verification failed: ${result.error?.message ?? result.stderr}`);
-  // Git's SSH raw status names the verified key; signature:* format atoms cover
-  // commits, not tags. Read only the successful verification's first line.
   const match = /^Good "git" signature for .+ with \S+ key (SHA256:[A-Za-z0-9+/]{43})\r?$/.exec(result.stderr.split("\n")[0]);
   assert(match, "verified SSH tag signer fingerprint required");
   return match[1];

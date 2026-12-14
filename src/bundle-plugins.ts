@@ -799,7 +799,6 @@ function parseHookOutput(stdout: string): JsonObject | undefined {
   try {
     return asObject(JSON.parse(text));
   } catch {
-    // A hook can log diagnostics before its final JSON line.
     const newline = text.lastIndexOf("\n");
     if (newline === -1) return undefined;
     try {
@@ -847,8 +846,6 @@ function expandHookCommand(hook: BundleHook, pluginRoot: string): string | strin
   if (hook.args) {
     return [expandRoot(command, pluginRoot), ...hook.args.map((arg) => expandRoot(arg, pluginRoot))];
   }
-  // Double quotes stay in the script so the shell applies them to the value.
-  // Single quotes never reach the shell's expander, so insert that value here.
   requireShellVariables(command);
   return expandSingleQuotedShellVariables(command, (name) => {
     if (name === "CLAUDE_PLUGIN_ROOT" || name === "PLUGIN_ROOT") {
@@ -914,7 +911,6 @@ function runHookCommand(
       });
     }
     child.stdin!.on("error", (error: NodeJS.ErrnoException) => {
-      // Hooks can return a decision without consuming all of their input.
       if (error.code === "EPIPE" || error.code === "ECONNRESET" || error.code === "EOF") return;
       terminate();
       finish(error);

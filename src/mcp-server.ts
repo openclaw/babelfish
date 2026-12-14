@@ -223,7 +223,6 @@ export async function createHermesMcpServer(config: HermesBridgeConfig): Promise
       if (!name) {
         return toolError("name is required");
       }
-      // Stopped tasks still occupy a slot until their isolated child exits.
       if (occupyingTasks.size >= MAX_RUNNING_TASKS) {
         return toolError(`Too many running Babelfish tasks (max ${MAX_RUNNING_TASKS})`);
       }

@@ -93,7 +93,6 @@ async function waitForPidFile(marker: string, timeoutMs = 15_000): Promise<numbe
         return pid;
       }
     } catch {
-      // plugin has not written the pid yet
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -127,7 +126,6 @@ async function stopTasksAndKill(
     try {
       process.kill(pid, "SIGKILL");
     } catch {
-      // already gone
     }
   }
   await Promise.all(pids.map((pid) => waitForProcessExit(pid, 5_000).catch(() => undefined)));

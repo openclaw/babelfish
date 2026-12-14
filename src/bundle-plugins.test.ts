@@ -721,7 +721,7 @@ process.exitCode = ${code};
       { decision: "block", reason: "Blocked by fixture Stop hook" },
     ]);
     await expect(invokeBundleHooks(config, "SessionEnd", {})).resolves.toEqual([]);
-  }, 30_000); // Four Windows supervisor launches can exceed Vitest's default deadline.
+  }, 30_000);
 
   it("counts conventional hooks.json once when the declared hooks directory also contains it", async () => {
     const root = await tempDir("babelfish-hooks-conventional-");
