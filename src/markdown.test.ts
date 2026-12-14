@@ -74,7 +74,6 @@ describe("readFrontmatterScalar", () => {
     });
   });
 
-  // YAML 1.2.2 sections 8.1.1.1, 8.1.1.2 and 8.1.3.
   it.each([
     ["| # header", "  alpha\n  beta\n", "alpha\nbeta\n"],
     [">- # header", "  alpha\n  beta\n", "alpha beta"],

@@ -67,7 +67,6 @@ if (process.argv[2] !== "--worker") {
     await fs.writeFile(path.join(consumer, "package.json"), '{"private":true,"type":"module"}\n');
     run(npm, ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact", target.startsWith("@") ? target : path.resolve(target)], consumer);
     reportPhase("install package");
-    // The worker runs the full lifecycle suite, not just one bounded command.
     run(process.execPath, [script, "--worker", consumer, ...(runtimeOnly ? [] : [path.resolve(tools)])], consumer, 360_000);
     reportPhase("run consumer lifecycle");
     if (process.env.BABELFISH_AUDIT_SIGNATURES === "1") {
@@ -108,7 +107,6 @@ if (process.argv[2] !== "--worker") {
   const run = (command, args, cwd = consumer) => execFileSync(command, args, { cwd, env: process.env, encoding: "utf8", timeout: 120_000, maxBuffer: 4 * 1024 * 1024, shell: process.platform === "win32" && command.endsWith(".cmd") });
   const bin = path.join(consumer, "node_modules", ".bin", process.platform === "win32" ? "babelfish.cmd" : "babelfish");
   const cli = (args) => JSON.parse(run(bin, args));
-  // Put a copy outside the installed dependencies to catch eager SDK imports.
   const standalone = path.join(process.env.TMPDIR, "help-probe.mjs");
   await fs.copyFile(path.join(installed, "dist", "bin.js"), standalone);
   assert.match(run(process.execPath, [standalone, "--help"]), /install.*<app>/s);

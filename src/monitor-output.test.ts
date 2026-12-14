@@ -33,7 +33,7 @@ describe("bounded monitor output", () => {
     oversized.write(Buffer.alloc(MAX_MONITOR_OUTPUT_BYTES - 1, 65));
     oversized.write(Buffer.from([0xc3]));
     expect(overflow).not.toHaveBeenCalled();
-    oversized.end(); // An incomplete UTF-8 sequence decodes to a three-byte replacement character.
+    oversized.end();
     expect(overflow).toHaveBeenCalledOnce();
     expect(lengths).toEqual([MAX_MONITOR_OUTPUT_BYTES]);
   });

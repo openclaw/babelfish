@@ -38,7 +38,6 @@ async function cloneRepository(source: string, target: string, timeoutMs: number
     const stop = (error: Error) => {
       if (failure) return;
       failure = error;
-      // Git transports inherit the process group or Windows Job, so stop the whole tree.
       terminateShellProcessTree(child, process.platform, "SIGKILL");
     };
     const timer = setTimeout(() => {

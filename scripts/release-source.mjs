@@ -49,8 +49,6 @@ assert.equal(process.env.GITHUB_EVENT_NAME, "push");
 assert.equal(process.env.GITHUB_REF, `refs/tags/${TAG}`);
 assert.equal(process.env.GITHUB_WORKFLOW_REF, `${REPO}/${WORKFLOW}@refs/tags/${TAG}`);
 
-// Discovery freezes the annotated object across packing, sealing, and retries.
-// Re-resolving the tag in later steps could silently admit a replacement signer.
 const tagObject = mode === "discover" ? git(["rev-parse", `refs/tags/${TAG}`]) : process.env.TAG_OBJECT;
 const signer = verifyReleaseTag(root, TAG, source, tagObject);
 

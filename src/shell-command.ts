@@ -40,7 +40,6 @@ function readAnsiQuote(command: string, start: number): { text: string; end: num
       continue;
     }
     if (command[cursor] !== "'") continue;
-    // Only a complete quoted literal reaches the native decoder; values are inserted afterward.
     const literal = command.slice(start, cursor + 1);
     const decoded = spawnSync("/bin/sh", ["-c", `printf '%s' ${literal}`], {
       env: {}, timeout: 1000, maxBuffer: 1024 * 1024,
@@ -248,7 +247,6 @@ function followsUnescapedDollar(command: string, quote: number): boolean {
 
 function shellJoinsHereDocumentLines(): boolean {
   if (joinsHereDocumentLines === undefined) {
-    // Bash and dash disagree here. Probe only this syntax, once, without user code or environment.
     const probe = spawnSync("/bin/sh", ["-c", ": <<EOF\nE\\\nOF\nexit 73\nEOF\n"], {
       env: {}, timeout: 1000, maxBuffer: 1024,
     });
@@ -298,7 +296,6 @@ function isCasePattern(frame: QuoteFrame): boolean {
 
 function noteShellWord(frame: QuoteFrame, word: string): void {
   if (isCasePattern(frame)) {
-    // Only the first unquoted pattern token can close an empty/final case arm.
     if (word === "esac" && frame.caseStack.at(-1) === "pattern-start") {
       frame.caseStack.pop();
       frame.commandPosition = false;
@@ -337,7 +334,6 @@ function readLegacyBackticks(command: string, start: number, inDouble: boolean, 
     const next = command[cursor + 1];
     if (character === "\\" && (next === "$" || next === "`" || next === "\\" || next === "\n" || (inDouble && next === '"'))) {
       const placeholder = next === "$" ? /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}/.exec(command.slice(cursor + 1)) : null;
-      // Keep known escaped placeholders on the literal-insertion path after decoding.
       if (placeholder && resolve(placeholder[1]!) !== undefined) body += "\\";
       if (next !== "\n") body += next;
       cursor += 1;
@@ -350,11 +346,6 @@ function readLegacyBackticks(command: string, start: number, inDouble: boolean, 
   throw new Error("Unterminated legacy command substitution");
 }
 
-// Values already inside single quotes are inserted here. The shell never
-// expands ${NAME} in single quotes, and a raw insert would let a quote in
-// the value close a POSIX string. A $(...) or backtick command starts a new
-// quote context, including when the outer command is double-quoted. cmd.exe
-// treats apostrophes as ordinary characters, so Windows copies the value.
 export function expandSingleQuotedShellVariables(
   command: string,
   resolve: (name: string) => string | undefined,
@@ -647,7 +638,6 @@ export function expandSingleQuotedShellVariables(
   return out;
 }
 
-// cmd.exe expands %NAME%, not ${NAME}. The value stays in the environment.
 export function commandForPlatformShell(command: string, platform: NodeJS.Platform): string {
   if (platform !== "win32") {
     return command;
