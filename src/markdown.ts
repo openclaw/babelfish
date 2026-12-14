@@ -90,7 +90,6 @@ function blockScalar(lines: string[], folded: boolean, chomping: string, termina
       let nextContentIndex = index + 1;
       while (nextContentIndex < lastContent && lines[nextContentIndex] === "") nextContentIndex += 1;
       const nextContent = lines[nextContentIndex] ?? "";
-      // Breaks around more-indented content are never folded.
       if (moreIndented(line) || moreIndented(nextContent)) text += "\n";
       else if (next !== "") text += " ";
     }
