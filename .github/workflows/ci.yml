@@ -87,14 +87,11 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          # Only source test files are excluded from the build and the tarball.
-          # Manual runs and missing shallow-history bases get the full consumer check.
           if [[ -n "$BASE_SHA" ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null &&
             git diff --quiet --no-ext-diff --ignore-submodules=none "$BASE_SHA" HEAD -- . ':(exclude,glob)src/*.test.ts'; then
             echo "Skipping package check: only source test files changed."
             exit 0
           fi
-          # Keep the consumer install isolated while reusing setup-node's npm downloads.
           BABELFISH_CONSUMER_CACHE="$(npm config get cache | tr -d '\r')"
           export BABELFISH_CONSUMER_CACHE
           npm run pack:check

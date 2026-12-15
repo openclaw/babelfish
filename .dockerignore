@@ -1,5 +1,4 @@
 .git
-# The workflow regression reads this source inside the low-memory image.
 .github/*
 !.github/workflows
 .github/workflows/*
