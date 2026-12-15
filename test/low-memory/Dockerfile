@@ -17,7 +17,6 @@ ENV BABELFISH_CONSUMER_TOOLS=/consumer-tools BABELFISH_CONSUMER_OFFLINE=1 BABELF
 
 COPY . .
 RUN npm run build
-# Warm the production dependency graph for the fresh offline install in the 1 GiB tier.
 RUN npm install --prefix /tmp/package-consumer --install-links --omit=dev --ignore-scripts --no-audit --no-fund /workspace \
   && rm -rf /tmp/package-consumer
 
