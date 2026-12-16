@@ -290,7 +290,7 @@ describe("Hermes Python bridge", () => {
         context: { sessionId: "session-1" },
       }),
     ).resolves.toMatchObject({ results: ["no-arg"] });
-  }, 15_000); // Allow cold Python startup on shared CI runners.
+  }, 15_000);
 
   it("does not spawn the adapter for an already-cancelled call", async () => {
     const controller = new AbortController();

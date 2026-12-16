@@ -401,7 +401,6 @@ function registerToolHooks(api: OpenClawApi): void {
     );
     const hookEvent = rewrite ? { ...record(event), args: rewrite.args, params: rewrite.args } : event;
     const hookResult = await invokeHook("pre_tool_call", hookEvent, ctx);
-    // Hermes pre_tool_call is block-only; payload rewrites belong to tool_request middleware.
     const block = hookResult.results
       .map(record)
       .find(
@@ -647,7 +646,6 @@ function registerRunHooks(api: OpenClawApi): void {
   });
   api.on("before_agent_finalize", async (event, ctx) => {
     const imported = await bundleHooks("Stop", event, ctx);
-    // Claude Code: continue false stops the turn and outranks a Stop decision.
     const revise = imported
       .filter((result) => result.continue !== false)
       .map(hookBlock)
@@ -679,9 +677,7 @@ function registerSessionHooks(api: OpenClawApi): void {
   api.on("session_start", async (event, ctx) => {
     const key = sessionKey(event, ctx);
     const start: SessionStart = {};
-    // The record also identifies which start owns this session after an await.
     if (key) sessionStarts.set(key, start);
-    // Enqueue Hermes start synchronously, before a concurrent turn callback.
     start.pending = (async () => {
       await invokeHook("on_session_start", event, ctx);
       if (key && sessionStarts.get(key) !== start) return;

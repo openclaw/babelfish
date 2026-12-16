@@ -199,7 +199,6 @@ describe("native OpenClaw hook entry", () => {
       );
       const monitorRoot = path.join(bundleRoot, "claude-code", "monitor-plugin");
       const monitorPidPath = path.join(bundleRoot, "monitor-child.pid");
-      // Readiness must follow the PID write so the test can safely inspect the child.
       const monitorCommand = process.platform === "win32"
         ? 'node "%CLAUDE_PLUGIN_ROOT%\\monitor.mjs"'
         : `sleep 30 </dev/null >/dev/null 2>&1 & echo $! > ${JSON.stringify(monitorPidPath)}; printf 'ready\\n'`;
@@ -459,13 +458,11 @@ describe("native OpenClaw hook entry", () => {
       }
       delete process.env.BABELFISH_TEST_HOOK_LOG;
     }
-  }, 30_000); // Covers cold Python and multiple Windows supervisor launches.
+  }, 30_000);
 
   it("keeps shell metacharacters in a quoted monitor workspace", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "babelfish-shell-monitor-"));
     const marker = path.join(root, "marker");
-    // A drive colon in the directory name is illegal on Windows. The relative
-    // form is still command substitution for /bin/sh, and cwd is the workspace.
     const trick = process.platform === "win32" ? "proj$(touch marker)" : `proj$(touch ${marker})`;
     const workspace = path.join(root, trick);
     const plugin = path.join(root, "claude-code", "monitor-plugin");

@@ -170,8 +170,6 @@ class BridgeProcess {
     if (options.signal?.aborted) {
       throw new Error("Babelfish adapter call cancelled");
     }
-    // Discovery stays in the request lane so asynchronous filesystem checks
-    // cannot let a turn or tool call overtake session initialization.
     if (request.op === "list" || request.op === "hook" || request.op === "middleware") {
       const empty = await isEmptyInstallation(request.installDir);
       if (options.signal?.aborted) throw new Error("Babelfish adapter call cancelled");
@@ -327,15 +325,12 @@ function runHelper<T>(
 }
 
 async function isEmptyInstallation(installDir: string): Promise<boolean> {
-  // Python owns expanduser semantics, including named users and config.env HOME.
   if (installDir.startsWith("~")) return false;
   try {
     return (await fs.readdir(installDir)).length === 0;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     if (installDir.split(/[\\/]/).some((part) => part === "." || part === "..")) throw error;
-    // ENOENT also describes dangling symlinks. Verify the existing ancestor
-    // before treating a missing installation as absence of providers.
     const resolvedInstallDir = path.resolve(installDir);
     let candidate = resolvedInstallDir;
     for (;;) {
