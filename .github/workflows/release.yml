@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NODE_VERSION: 26.12.1
+  NODE_VERSION: 26.15.1
   GITHUB_REF_PROTECTED: ${{ github.ref_protected }}
 
 jobs:
@@ -160,7 +160,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(node --version)" = v26.12.1
+          test "$(node --version)" = v26.15.1
           test "$(npm --version)" = 11.19.1
           mkdir "${RUNNER_TEMP}/npm-empty" "${RUNNER_TEMP}/npm-home"
           touch "${RUNNER_TEMP}/npm-user.npmrc" "${RUNNER_TEMP}/npm-global.npmrc"
