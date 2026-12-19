@@ -41,7 +41,7 @@ jobs:
           - os: ubuntu-latest
             node: 24.22.1
           - os: ubuntu-latest
-            node: 26.12.1
+            node: 26.15.1
 
     steps:
       - name: Checkout
