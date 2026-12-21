@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Align the packaged consumer’s Node types with development and refresh Node 22, Node 24 and npm 11 in CI.
+
 - Give routine dependency updates a seven-day Dependabot cooldown.
 
 - Refresh compatible runtime and test dependencies and pin setup-node 7.2.0 in CI and release validation. Thanks @dependabot.
