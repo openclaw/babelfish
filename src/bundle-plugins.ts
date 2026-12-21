@@ -570,7 +570,7 @@ async function withBundleClient<T>(
     import("@modelcontextprotocol/sdk/client/stdio.js"),
     import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
   ]);
-  const client = new Client({ name: "babelfish", version: "0.1.3" });
+  const client = new Client({ name: "babelfish", version: "0.1.4" });
   async function run(transport: Transport): Promise<T> {
     await connectWithTimeout(client, transport, timeoutMs);
     try {
