@@ -102,15 +102,12 @@ export function sanitizePluginName(name: string): string {
   return clean;
 }
 
-async function pathExists(target: string): Promise<boolean> {
+async function statIfPresent(target: string) {
   try {
-    await fs.stat(target);
-    return true;
+    return await fs.stat(target);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
-    throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return undefined;
   }
 }
 
@@ -119,7 +116,7 @@ export async function validateHermesPluginDirectory(target: string): Promise<voi
   const missing = [];
   for (const file of required) {
     const marker = path.join(target, file);
-    if (!(await pathExists(marker)) || !(await fs.stat(marker)).isFile()) {
+    if (!(await statIfPresent(marker))?.isFile()) {
       missing.push(file);
     }
   }
@@ -128,19 +125,52 @@ export async function validateHermesPluginDirectory(target: string): Promise<voi
   }
 }
 
-async function createStagingRoot(installDir: string, pluginName: string): Promise<string> {
-  const root = path.join(installDir, ".babelfish-staging", `${pluginName}.${process.pid}.${Date.now()}`);
-  await fs.mkdir(root, { recursive: true });
-  return root;
-}
-
-async function cleanStagingRoot(stagingRoot: string): Promise<void> {
-  await fs.rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
-  await fs.rmdir(path.dirname(stagingRoot)).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT" && error.code !== "ENOTEMPTY") {
+async function changePlugin(
+  target: string,
+  hasPrevious: boolean,
+  stage: ((directory: string) => Promise<void>) | undefined,
+  afterChange: (() => Promise<void>) | undefined,
+): Promise<void> {
+  const parent = path.join(path.dirname(target), ".babelfish-staging");
+  await fs.mkdir(parent, { recursive: true });
+  const root = await fs.mkdtemp(path.join(parent, `${path.basename(target)}.`));
+  const staged = path.join(root, "new");
+  const backup = path.join(root, "old");
+  let retain = false;
+  try {
+    await stage?.(staged);
+    if (hasPrevious) await fs.rename(target, backup);
+    let installed = false;
+    try {
+      if (stage) {
+        await fs.rename(staged, target);
+        installed = true;
+      }
+      await afterChange?.();
+    } catch (error) {
+      try {
+        if (installed) await fs.rm(target, { recursive: true, force: true });
+        if (hasPrevious) await fs.rename(backup, target);
+      } catch (rollback) {
+        retain = hasPrevious;
+        const recovery = retain ? ` Previous plugin retained at ${backup}.` : "";
+        throw new AggregateError([error, rollback],
+          `${String(error)} Plugin rollback failed: ${String(rollback)}.${recovery}`);
+      }
       throw error;
     }
-  });
+  } finally {
+    if (!retain) {
+      try {
+        await fs.rm(root, { recursive: true, force: true, maxRetries: 3 });
+        await fs.rmdir(parent).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT" && error.code !== "ENOTEMPTY") throw error;
+        });
+      } catch (error) {
+        console.warn(`Babelfish could not clean staging directory ${root}: ${String(error)}`);
+      }
+    }
+  }
 }
 
 export async function installPlugin({
@@ -159,45 +189,14 @@ export async function installPlugin({
   validateCloneTimeoutMs(timeoutMs);
   const pluginName = sanitizePluginName(name ?? repoNameFromSource(source));
   const target = path.join(installDir, pluginName);
-  const replacing = await pathExists(target);
+  const replacing = (await statIfPresent(target)) !== undefined;
   if (replacing && !force) {
     throw new Error(`Plugin '${pluginName}' already exists. Pass force=true to reinstall.`);
   }
-  const stagingRoot = await createStagingRoot(installDir, pluginName);
-  const staged = path.join(stagingRoot, "new");
-  const backup = path.join(stagingRoot, "old");
-
-  try {
+  await changePlugin(target, replacing, async (staged) => {
     await cloneRepository(source, staged, timeoutMs);
     await validate?.(staged);
-    if (replacing) {
-      await fs.rename(target, backup);
-    }
-    try {
-      await fs.rename(staged, target);
-    } catch (error) {
-      if (replacing) {
-        await fs.rename(backup, target);
-      }
-      throw error;
-    }
-    try {
-      await afterChange?.();
-    } catch (error) {
-      await fs.rm(target, { recursive: true, force: true });
-      if (replacing) {
-        await fs.rename(backup, target);
-      }
-      throw error;
-    }
-    await fs.rm(backup, { recursive: true, force: true }).catch(() => undefined);
-  } catch (error) {
-    await fs.rm(staged, { recursive: true, force: true });
-    throw error;
-  } finally {
-    await cleanStagingRoot(stagingRoot);
-  }
-
+  }, afterChange);
   return { name: pluginName, path: target };
 }
 
@@ -208,20 +207,9 @@ export async function uninstallPlugin({
 }: UninstallPluginParams): Promise<{ name: string; path: string }> {
   const pluginName = sanitizePluginName(name);
   const target = path.join(installDir, pluginName);
-  if (!(await pathExists(target))) {
+  if (!(await statIfPresent(target))) {
     throw new Error(`Plugin '${pluginName}' is not installed.`);
   }
-  const stagingRoot = await createStagingRoot(installDir, pluginName);
-  const backup = path.join(stagingRoot, "old");
-  await fs.rename(target, backup);
-  try {
-    await afterChange?.();
-    await fs.rm(backup, { recursive: true, force: true });
-  } catch (error) {
-    await fs.rename(backup, target);
-    throw error;
-  } finally {
-    await cleanStagingRoot(stagingRoot);
-  }
+  await changePlugin(target, true, undefined, afterChange);
   return { name: pluginName, path: target };
 }

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { onTestFinished } from "vitest";
+import { tempDir } from "../test/temp-dir.js";
 import { copyFixture, pluginSummary } from "../test/hermes-fixtures.js";
 import {
   callHermesCliCommand,
@@ -13,12 +13,6 @@ import {
   readHermesSkill,
   releaseHermesBridge,
 } from "./hermes-python.js";
-
-async function tempInstallDir(): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-babelfish-"));
-  onTestFinished(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 3 }));
-  return dir;
-}
 
 async function writeRoutingFixture(
   installDir: string,
@@ -179,7 +173,7 @@ describe("Hermes Python bridge", () => {
     ["raise ValueError('stopped')", "ValueError: stopped"],
     ["ctx.tools.append(None)", "AttributeError: 'NoneType' object has no attribute 'summary'"],
   ])("reports manifest metadata and discards partial registrations on failure: %s", async (statement, error) => {
-    const installDir = await tempInstallDir();
+    const installDir = await tempDir("openclaw-babelfish-");
     const plugin = path.join(installDir, "broken");
     await fs.mkdir(plugin);
     await fs.writeFile(path.join(plugin, "plugin.yaml"), "name: Display Name\nversion: 2\ndescription: fixture\n");
@@ -193,8 +187,27 @@ describe("Hermes Python bridge", () => {
     }]);
   });
 
+  it("returns argparse help without running the handler or corrupting the bridge", async () => {
+    const installDir = await tempDir("openclaw-babelfish-");
+    await copyFixture(installDir);
+    const config = { rootDir: installDir, installDir, python: "python3", timeoutMs: 10_000, env: {} };
+    const context = { sessionId: "cli-help" };
+    const call = (args: string[]) => callHermesCliCommand(config, { plugin: "simple", command: "simplecli", registeredName: "simple_alias", args, context });
+    try {
+      const help = await call(["--help"]);
+      expect(help.stdout).toContain("openclaw simple_alias");
+      expect(help.stdout).toContain("--help");
+      expect(help.stdout).not.toContain("printed:");
+      expect(help.result).toBeNull();
+      await expect(call([])).rejects.toThrow(/parse failed with exit code 2[\s\S]*value/);
+      await expect(call(["ok"])).resolves.toMatchObject({ result: { cli: "ok" }, stdout: "printed:ok\n" });
+    } finally {
+      releaseHermesBridge(config, context);
+    }
+  });
+
   it("lists and calls a Hermes register(ctx) tool", async () => {
-    const installDir = await tempInstallDir();
+    const installDir = await tempDir("openclaw-babelfish-");
     await copyFixture(installDir);
 
     const config = {
@@ -306,7 +319,7 @@ describe("Hermes Python bridge", () => {
   });
 
   it("preserves plugin state across hook and tool calls", async () => {
-    const installDir = await tempInstallDir();
+    const installDir = await tempDir("openclaw-babelfish-");
     await copyFixture(installDir);
     const config = { installDir, python: "python3", timeoutMs: 10000, env: {} };
 
@@ -350,7 +363,7 @@ describe("Hermes Python bridge", () => {
   });
 
   it("does not block independent sessions behind one adapter lane", async () => {
-    const installDir = await tempInstallDir();
+    const installDir = await tempDir("openclaw-babelfish-");
     const pluginDir = path.join(installDir, "concurrent");
     await fs.mkdir(pluginDir);
     await fs.writeFile(path.join(pluginDir, "plugin.yaml"), "name: concurrent\n");
@@ -385,7 +398,7 @@ describe("Hermes Python bridge", () => {
   }, 30_000);
 
   it("discovers and calls package-relative tools from plugins whose names sanitize alike", async () => {
-    const installDir = await tempInstallDir();
+    const installDir = await tempDir("openclaw-babelfish-");
     const plugins = [["a.b", "first"], ["a_b", "second"]] as const;
     for (const [key, marker] of plugins) {
       const dir = path.join(installDir, key);
@@ -413,7 +426,7 @@ describe("Hermes Python bridge", () => {
   });
 
   it("prefers an exact installed key over another plugin's manifest alias", async () => {
-    const installDir = await tempInstallDir();
+    const installDir = await tempDir("openclaw-babelfish-");
     await writeRoutingFixture(installDir, "a-alias", "real", "alias");
     await writeRoutingFixture(installDir, "real", "actual", "exact");
     const config = { installDir, python: "python3", timeoutMs: 10000, env: {} };
@@ -433,7 +446,7 @@ describe("Hermes Python bridge", () => {
   });
 
   it("reports ambiguous selectors, ambiguous registrations, and missing registrations", async () => {
-    const installDir = await tempInstallDir();
+    const installDir = await tempDir("openclaw-babelfish-");
     await writeRoutingFixture(installDir, "first", "shared-alias", "first");
     await writeRoutingFixture(installDir, "second", "shared-alias", "second");
     const config = { installDir, python: "python3", timeoutMs: 10000, env: {} };

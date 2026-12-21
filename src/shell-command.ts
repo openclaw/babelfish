@@ -430,7 +430,8 @@ export function expandSingleQuotedShellVariables(
       index += 1;
       continue;
     }
-    if ((frame.inDouble || frame.quotedParameter) && character === "\\") {
+    const quotedEscape = frame.inDouble || frame.quotedParameter;
+    if (character === "\\" && (quotedEscape || (platform !== "win32" && !frame.inSingle))) {
       const next = command[index + 1];
       if (next === "$" && command.startsWith("${", index + 1)) {
         const end = command.indexOf("}", index + 3);
@@ -438,41 +439,27 @@ export function expandSingleQuotedShellVariables(
         if (end !== -1 && SHELL_NAME.test(name)) {
           const value = resolve(name);
           if (value !== undefined) {
-            if (platform === "win32") out += `\\${shieldWindowsValue(value)}`;
-            else {
-              if (frame.hereParameter && !/^[\\$`"}\n]/.test(value)) out += "\\\\";
-              out += command.slice(index + 1, end + 1);
-            }
-            index = end + 1;
-            continue;
-          }
-        }
-      }
-      out += next === undefined ? character : `${character}${next}`;
-      index += next === undefined ? 1 : 2;
-      continue;
-    }
-    if (platform !== "win32" && !frame.inSingle && !frame.inDouble && character === "\\") {
-      const next = command[index + 1];
-      if (next === "$" && command.startsWith("${", index + 1)) {
-        const end = command.indexOf("}", index + 3);
-        const name = end === -1 ? "" : command.slice(index + 3, end);
-        if (end !== -1 && SHELL_NAME.test(name)) {
-          const value = resolve(name);
-          if (value !== undefined) {
-            if (frame.literalHere) {
-              const literal = /^[\\$`]/.test(value) ? value : `\\${value}`;
-              out += literal.replace(/[\\$`]/g, (mark) => `\\${mark}`);
+            if (quotedEscape) {
+              if (platform === "win32") out += `\\${shieldWindowsValue(value)}`;
+              else {
+                if (frame.hereParameter && !/^[\\$`"}\n]/.test(value)) out += "\\\\";
+                out += command.slice(index + 1, end + 1);
+              }
             } else {
-              out += "'" + value.replaceAll("'", "'\\''") + "'";
+              if (frame.literalHere) {
+                const literal = /^[\\$`]/.test(value) ? value : `\\${value}`;
+                out += literal.replace(/[\\$`]/g, (mark) => `\\${mark}`);
+              } else {
+                out += "'" + value.replaceAll("'", "'\\''") + "'";
+              }
+              wordExpanded = true;
             }
-            wordExpanded = true;
             index = end + 1;
             continue;
           }
         }
       }
-      if (next !== "\n") wordQuoted = true;
+      if (!quotedEscape && next !== "\n") wordQuoted = true;
       out += next === undefined ? character : `${character}${next}`;
       index += next === undefined ? 1 : 2;
       continue;

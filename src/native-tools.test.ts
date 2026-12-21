@@ -308,12 +308,64 @@ describe("native generated tools", () => {
     );
   });
 
-  it.each(["\n", "\r\n"])("preserves skill and command frontmatter with %j line endings", async (eol) => {
+  it("reports cleanup failures without undoing a committed plugin change", async () => {
+    const { root, regenerate } = await claudeFixture();
+    const rm = fs.rm;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const cleanup = vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
+      if (path.basename(String(target)).startsWith(".babelfish-regenerate-")) throw new Error("cleanup denied");
+      return rm(target, options);
+    });
+    try {
+      await expect(regenerate()).resolves.toMatchObject({ restartRequired: true });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("cleanup denied"));
+      expect(readGeneratedNativeToolRegistry(root).generatedAt).toBeTruthy();
+    } finally {
+      cleanup.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps the generated skills backup if restoration fails", async () => {
+    const root = await tempDir("babelfish-skill-rollback-");
+    const skills = path.join(root, "skills", "babelfish-bundles");
+    await fs.mkdir(skills, { recursive: true });
+    await fs.writeFile(path.join(skills, "original"), "kept");
+    await fs.writeFile(path.join(root, "openclaw.plugin.json"), "invalid JSON");
+    const copy = fs.cp;
+    const fault = vi.spyOn(fs, "cp").mockImplementation(async (from, to, options) => {
+      if (to === skills) throw new Error("restore denied");
+      return copy(from, to, options);
+    });
+    try {
+      const config = { rootDir: root, installDir: path.join(root, "hermes"), python: "python3", timeoutMs: 1000, env: {} };
+      await expect(regenerateNativeTools(config, { root })).rejects.toThrow(/restore denied/);
+      const backup = (await fs.readdir(root)).find(name => name.startsWith(".babelfish-regenerate-"));
+      if (!backup) throw new Error("missing recovery directory");
+      expect(await fs.readFile(path.join(root, backup, "bundle-skills", "original"), "utf8")).toBe("kept");
+      expect(await fs.readFile(path.join(root, backup, "openclaw.plugin.json"), "utf8")).toBe("invalid JSON");
+    } finally {
+      fault.mockRestore();
+    }
+  });
+
+  async function claudeFixture() {
     const stateRoot = await tempDir("babelfish-bundle-state-");
     const plugin = path.join(stateRoot, "claude-code", "fixture");
     const root = await tempDir("babelfish-package-");
     await fs.mkdir(path.join(plugin, ".claude-plugin"), { recursive: true });
     await fs.writeFile(path.join(plugin, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "fixture" }));
+    await fs.mkdir(path.join(root, "skills"));
+    await fs.writeFile(path.join(root, "openclaw.plugin.json"), JSON.stringify({ id: "babelfish", contracts: {} }));
+    const regenerate = () => regenerateNativeTools(
+      { installDir: path.join(stateRoot, "hermes"), rootDir: stateRoot, python: "python3", timeoutMs: 1000, env: {} },
+      { root },
+    );
+    return { plugin, root, regenerate };
+  }
+
+  it.each(["\n", "\r\n"])("preserves skill and command frontmatter with %j line endings", async (eol) => {
+    const { plugin, root, regenerate } = await claudeFixture();
     await fs.mkdir(path.join(plugin, "skills", "review"), { recursive: true });
     await fs.writeFile(path.join(plugin, "skills", "review", "SKILL.md"), ["---", "name: review", "description: review", "allowed-tools: Read", "---"].join(eol));
     await fs.mkdir(path.join(plugin, "commands", "git"), { recursive: true });
@@ -325,12 +377,7 @@ describe("native generated tools", () => {
     await fs.writeFile(path.join(plugin, "output-styles", "brief.md"), [
       "---", "description: 'It''s concise'", "---", "Be brief.",
     ].join(eol));
-    await fs.mkdir(path.join(root, "skills"));
-    await fs.writeFile(path.join(root, "openclaw.plugin.json"), JSON.stringify({ id: "babelfish", contracts: {} }));
-    await regenerateNativeTools(
-      { installDir: path.join(stateRoot, "hermes"), rootDir: stateRoot, python: "python3", timeoutMs: 1000, env: {} },
-      { root },
-    );
+    await regenerate();
     await expect(fs.readFile(path.join(root, "skills", "babelfish-bundles", "claude-code-fixture-review", "SKILL.md"), "utf8"))
       .resolves.toBe("---\nname: claude-code-fixture-review\ndescription: review\nallowed-tools: Read\n---\n");
     const command = await fs.readFile(path.join(root, "skills", "babelfish-bundles", "claude-code-fixture-git-commit", "SKILL.md"), "utf8");
@@ -340,11 +387,7 @@ describe("native generated tools", () => {
   });
 
   it.each(["\n", "\r\n"])("reads block descriptions from commands, agents and output styles with %j", async (eol) => {
-    const stateRoot = await tempDir("babelfish-bundle-state-");
-    const plugin = path.join(stateRoot, "claude-code", "fixture");
-    const root = await tempDir("babelfish-package-");
-    await fs.mkdir(path.join(plugin, ".claude-plugin"), { recursive: true });
-    await fs.writeFile(path.join(plugin, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "fixture" }));
+    const { plugin, root, regenerate } = await claudeFixture();
     await fs.mkdir(path.join(plugin, "commands"), { recursive: true });
     await fs.writeFile(path.join(plugin, "commands", "commit.md"), [
       "---",
@@ -381,12 +424,7 @@ describe("native generated tools", () => {
     const copied = ["---", "name: copied", "description: |+", "  Keep this scalar.", "", "---", "  Body.", ""].join(eol);
     await fs.writeFile(path.join(plugin, "skills", "copied", "SKILL.md"), copied);
     await fs.writeFile(path.join(plugin, "skills", "copied", "asset.txt"), "support bytes");
-    await fs.mkdir(path.join(root, "skills"));
-    await fs.writeFile(path.join(root, "openclaw.plugin.json"), JSON.stringify({ id: "babelfish", contracts: {} }));
-    await regenerateNativeTools(
-      { installDir: path.join(stateRoot, "hermes"), rootDir: stateRoot, python: "python3", timeoutMs: 1000, env: {} },
-      { root },
-    );
+    await regenerate();
     const command = await fs.readFile(
       path.join(root, "skills", "babelfish-bundles", "claude-code-fixture-commit", "SKILL.md"),
       "utf8",
@@ -418,10 +456,7 @@ describe("native generated tools", () => {
     const beforeManifest = await fs.readFile(path.join(root, "openclaw.plugin.json"), "utf8");
     const beforeRegistry = await fs.readFile(path.join(root, "babelfish.generated.json"), "utf8");
     await fs.writeFile(path.join(plugin, "commands", "commit.md"), "---\ndescription: |12\n  invalid\n---\n");
-    await expect(regenerateNativeTools(
-      { installDir: path.join(stateRoot, "hermes"), rootDir: stateRoot, python: "python3", timeoutMs: 1000, env: {} },
-      { root },
-    )).rejects.toThrow("Invalid block scalar header");
+    await expect(regenerate()).rejects.toThrow("Invalid block scalar header");
     await expect(fs.readFile(path.join(root, "openclaw.plugin.json"), "utf8")).resolves.toBe(beforeManifest);
     await expect(fs.readFile(path.join(root, "babelfish.generated.json"), "utf8")).resolves.toBe(beforeRegistry);
     await expect(fs.readFile(path.join(skills, "claude-code-fixture-copied", "SKILL.md"), "utf8")).resolves.toBe(copiedSkill);

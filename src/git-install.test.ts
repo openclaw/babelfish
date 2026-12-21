@@ -1,5 +1,4 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { commitFixture, stalledGitRemote } from "../test/git-fixtures.js";
 import { tempDir } from "../test/temp-dir.js";
@@ -74,30 +73,22 @@ describe("plugin lifecycle", () => {
   }, 20_000);
 
   it.each([0, -1, 1.5, NaN, Infinity, 2_147_483_648])("rejects invalid programmatic timeout %s before creating staging", async (timeoutMs) => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "babelfish-timeout-invalid-"));
-    try {
-      await expect(installPlugin({ installDir: path.join(root, "install"), source: "unused", timeoutMs }))
-        .rejects.toThrow(/positive integer/);
-      expect(await fs.readdir(root)).toEqual([]);
-    } finally {
-      await fs.rm(root, { recursive: true, force: true });
-    }
+    const root = await tempDir("babelfish-timeout-invalid-");
+    await expect(installPlugin({ installDir: path.join(root, "install"), source: "unused", timeoutMs }))
+      .rejects.toThrow(/positive integer/);
+    expect(await fs.readdir(root)).toEqual([]);
   });
 
   it("rejects a duplicate install without leaving staging directories", async () => {
-    const installDir = await fs.mkdtemp(path.join(os.tmpdir(), "babelfish-duplicate-"));
-    try {
-      const target = path.join(installDir, "existing");
-      await fs.mkdir(target);
-      await fs.writeFile(path.join(target, "marker"), "kept");
-      await expect(installPlugin({
-        installDir, source: "unused", name: "existing",
-      })).rejects.toThrow("already exists");
-      expect(await fs.readdir(installDir)).toEqual(["existing"]);
-      expect(await fs.readFile(path.join(target, "marker"), "utf8")).toBe("kept");
-    } finally {
-      await fs.rm(installDir, { recursive: true, force: true });
-    }
+    const installDir = await tempDir("babelfish-duplicate-");
+    const target = path.join(installDir, "existing");
+    await fs.mkdir(target);
+    await fs.writeFile(path.join(target, "marker"), "kept");
+    await expect(installPlugin({
+      installDir, source: "unused", name: "existing",
+    })).rejects.toThrow("already exists");
+    expect(await fs.readdir(installDir)).toEqual(["existing"]);
+    expect(await fs.readFile(path.join(target, "marker"), "utf8")).toBe("kept");
   });
 
   it("installs a bundle validated by its caller", async () => {
@@ -178,6 +169,40 @@ describe("plugin lifecycle", () => {
     ).rejects.toThrow("regeneration failed");
     await expect(fs.readFile(path.join(target, "marker"), "utf8")).resolves.toBe("kept");
   });
+
+  it.each(["replace", "uninstall"])("preserves the backup when %s rollback fails", async (action) => {
+    const root = await tempDir("babelfish-rollback-");
+    const installDir = path.join(root, "installed");
+    const target = path.join(installDir, "example");
+    const source = path.join(root, "source");
+    await fs.mkdir(target, { recursive: true });
+    await fs.writeFile(path.join(target, "marker"), "original");
+    if (action === "replace") {
+      await fs.mkdir(source);
+      await fs.writeFile(path.join(source, "marker"), "replacement");
+      await commitFixture(source);
+    }
+    const rename = fs.rename;
+    const failedRestore = vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      if (path.basename(String(from)) === "old") throw new Error("restore denied");
+      return rename(from, to);
+    });
+    const options = {
+      installDir, name: "example",
+      afterChange: async () => { throw new Error("Backups retained at .babelfish-regenerate-fixture."); },
+    };
+    try {
+      const change = action === "replace"
+        ? installPlugin({ ...options, source, force: true })
+        : uninstallPlugin(options);
+      await expect(change).rejects.toThrow(/\.babelfish-regenerate-fixture.*restore denied.*\.babelfish-staging/);
+      const staging = path.join(installDir, ".babelfish-staging");
+      const [backup] = await fs.readdir(staging);
+      expect(await fs.readFile(path.join(staging, backup, "old", "marker"), "utf8")).toBe("original");
+    } finally {
+      failedRestore.mockRestore();
+    }
+  }, 15_000);
 
   it("restores an uninstalled plugin when regeneration fails", async () => {
     const installDir = await tempDir("babelfish-install-");

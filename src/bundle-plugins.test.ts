@@ -244,19 +244,14 @@ process.exitCode = ${code};
     }
   }, 30_000);
 
-  it.each([
-    ["command substitution", (marker: string) => `$(touch ${marker})`],
-    ...(process.platform === "win32"
-      ? []
-      : [["a broken double quote", (marker: string) => `x"; touch ${marker}; echo "`]]),
-  ])("keeps %s inside a quoted string hook variable", async (_label, payloadFor) => {
-    const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "babelfish-shell-hook-"));
+  async function checkHookArgument(variable: string, argument: string, payloadFor: (marker: string) => string) {
+    const rootDir = await tempDir("babelfish-shell-hook-");
     const plugin = path.join(rootDir, "codex", "fixture");
     const capturePath = path.join(rootDir, "capture.cjs");
     const outputPath = path.join(rootDir, "output.txt");
     const marker = path.join(rootDir, "marker");
     const payload = payloadFor(marker);
-    vi.stubEnv("CLAUDE_PROJECT_DIR", payload);
+    vi.stubEnv(variable, payload);
     try {
       expect(marker).not.toMatch(/[\s'$]/);
       await fs.mkdir(path.join(plugin, ".codex-plugin"), { recursive: true });
@@ -265,7 +260,7 @@ process.exitCode = ${code};
         JSON.stringify(process.execPath),
         JSON.stringify(capturePath),
         JSON.stringify(outputPath),
-        '"${CLAUDE_PROJECT_DIR}"',
+        argument,
       ].join(" ");
       await fs.writeFile(path.join(plugin, ".codex-plugin", "plugin.json"), JSON.stringify({
         hooks: { PreToolUse: [{ hooks: [{ type: "command", command }] }] },
@@ -275,9 +270,16 @@ process.exitCode = ${code};
       await expect(fs.readFile(outputPath, "utf8")).resolves.toBe(payload);
     } finally {
       vi.unstubAllEnvs();
-      await fs.rm(rootDir, { recursive: true, force: true });
-      await fs.rm(marker, { force: true });
     }
+  }
+
+  it.each([
+    ["command substitution", (marker: string) => `$(touch ${marker})`],
+    ...(process.platform === "win32"
+      ? []
+      : [["a broken double quote", (marker: string) => `x"; touch ${marker}; echo "`]]),
+  ])("keeps %s inside a quoted string hook variable", async (_label, payloadFor) => {
+    await checkHookArgument("CLAUDE_PROJECT_DIR", '"${CLAUDE_PROJECT_DIR}"', payloadFor);
   }, 20_000);
 
   it.skipIf(process.platform === "win32").each([
@@ -389,34 +391,7 @@ process.exitCode = ${code};
   });
 
   it.skipIf(process.platform === "win32")("does not execute a quote hidden in a single-quoted variable", async () => {
-    const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "babelfish-single-break-"));
-    const plugin = path.join(rootDir, "codex", "fixture");
-    const marker = path.join(rootDir, "marker");
-    const capturePath = path.join(rootDir, "capture.cjs");
-    const outputPath = path.join(rootDir, "output.txt");
-    const payload = `x'; touch ${marker}; echo '`;
-    vi.stubEnv("BABELFISH_TEST_FLAG", payload);
-    try {
-      expect(marker).not.toMatch(/[\s'$]/);
-      await fs.mkdir(path.join(plugin, ".codex-plugin"), { recursive: true });
-      await fs.writeFile(capturePath, "const fs=require('node:fs'); fs.writeFileSync(process.argv[2], process.argv[3] ?? '');\n");
-      const command = [
-        JSON.stringify(process.execPath),
-        JSON.stringify(capturePath),
-        JSON.stringify(outputPath),
-        "'${BABELFISH_TEST_FLAG}'",
-      ].join(" ");
-      await fs.writeFile(path.join(plugin, ".codex-plugin", "plugin.json"), JSON.stringify({
-        hooks: { PreToolUse: [{ hooks: [{ type: "command", command }] }] },
-      }));
-      await invokeBundleHooks(hookConfig(rootDir), "PreToolUse", {});
-      await expect(fs.stat(marker)).rejects.toThrow();
-      await expect(fs.readFile(outputPath, "utf8")).resolves.toBe(payload);
-    } finally {
-      vi.unstubAllEnvs();
-      await fs.rm(rootDir, { recursive: true, force: true });
-      await fs.rm(marker, { force: true });
-    }
+    await checkHookArgument("BABELFISH_TEST_FLAG", "'${BABELFISH_TEST_FLAG}'", marker => `x'; touch ${marker}; echo '`);
   });
 
   it("preserves earlier decisions, context, rewrites and later hooks after expansion failure", async () => {

@@ -145,7 +145,8 @@ async function readMonitors(root: string, manifest: JsonObject): Promise<{ monit
   if (typeof declared === "string" || declared === undefined) {
     const file = typeof declared === "string" ? declared : "monitors/monitors.json";
     const raw = await readJsonValue(underRoot(root, file));
-    entries = Array.isArray(raw) ? raw : Array.isArray(asObject(raw)?.monitors) ? asObject(raw)?.monitors as unknown[] : [];
+    const monitors = Array.isArray(raw) ? raw : asObject(raw)?.monitors;
+    entries = Array.isArray(monitors) ? monitors : [];
   }
   const monitors: BundleMonitor[] = [];
   const unsupported: string[] = [];
@@ -206,8 +207,7 @@ async function readServers(root: string, files: string[]): Promise<BundleServer[
   const servers: BundleServer[] = [];
   for (const file of files) {
     const target = underRoot(root, file);
-    const declared = serverEntries(await readJson(target), path.dirname(target));
-    for (const server of declared) servers.push(server);
+    for (const server of serverEntries(await readJson(target), path.dirname(target))) servers.push(server);
   }
   return servers;
 }
@@ -393,17 +393,17 @@ export async function inspectBundlePlugin(
   if (!manifest) {
     throw new Error(`Missing ${app} plugin manifest.`);
   }
+  const outputStyleCandidates = app === "claude-code"
+    ? relativePaths(manifest.outputStyles, ["output-styles"])
+    : [];
   const skillCandidates = app === "claude-code"
     ? [
         ...relativePaths(manifest.skills, ["skills"]),
         ...relativePaths(manifest.commands, ["commands"]),
         ...relativePaths(manifest.agents, ["agents"]),
-        ...relativePaths(manifest.outputStyles, ["output-styles"]),
+        ...outputStyleCandidates,
       ]
     : relativePaths(manifest.skills, ["skills"]);
-  const outputStyleCandidates = app === "claude-code"
-    ? relativePaths(manifest.outputStyles, ["output-styles"])
-    : [];
   const inlineMcp = serverEntries(manifest.mcpServers, root);
   const declaredMcpFiles = strings(manifest.mcpServers);
   const mcpFiles = app === "codex" && declaredMcpFiles.length > 0
@@ -516,35 +516,28 @@ function expandRoot(value: string, pluginRoot: string): string {
   });
 }
 
-function serverEnv(config: JsonObject, pluginRoot: string): Record<string, string> {
-  const env = asObject(config.env) ?? {};
-  const merged: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (typeof value === "string") {
-      merged[key] = expandRoot(value, pluginRoot);
-    }
+function expandSettings(settings: JsonObject | undefined, pluginRoot: string): Record<string, string> {
+  const expanded: Record<string, string> = {};
+  for (const [key, value] of Object.entries(settings ?? {})) {
+    if (typeof value === "string") expanded[key] = expandRoot(value, pluginRoot);
   }
+  return expanded;
+}
+
+function serverEnv(config: JsonObject, pluginRoot: string): Record<string, string> {
+  const merged = expandSettings(asObject(config.env), pluginRoot);
   for (const key of strings(config.env_vars ?? config.envVars)) {
-    if (process.env[key] !== undefined) {
-      merged[key] = process.env[key] as string;
-    }
+    const value = process.env[key];
+    if (value !== undefined) merged[key] = value;
   }
   return merged;
 }
 
 function httpHeaders(config: JsonObject, pluginRoot: string): Record<string, string> {
-  const headers: Record<string, string> = {};
-  for (const [key, value] of Object.entries(
-    asObject(config.headers) ?? asObject(config.http_headers ?? config.httpHeaders) ?? {},
-  )) {
-    if (typeof value === "string") {
-      headers[key] = expandRoot(value, pluginRoot);
-    }
-  }
+  const headers = expandSettings(asObject(config.headers) ?? asObject(config.http_headers ?? config.httpHeaders), pluginRoot);
   for (const [key, envName] of Object.entries(asObject(config.env_http_headers ?? config.envHttpHeaders) ?? {})) {
-    if (typeof envName === "string" && process.env[envName]) {
-      headers[key] = process.env[envName] as string;
-    }
+    const value = typeof envName === "string" && process.env[envName];
+    if (value) headers[key] = value;
   }
   const bearer = config.bearer_token_env_var ?? config.bearerTokenEnvVar;
   if (typeof bearer === "string" && process.env[bearer]) {

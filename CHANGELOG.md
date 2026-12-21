@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retain the previous plugin and generated files for manual recovery when rollback fails during replacement or uninstall. Report leftover temporary files without undoing a completed change.
+- Return Hermes argparse help without invoking the command handler or interrupting the Python bridge.
+
 - Align the packaged consumer’s Node types with development and refresh Node 22, Node 24 and npm 11 in CI.
 
 - Give routine dependency updates a seven-day Dependabot cooldown.

@@ -438,6 +438,9 @@ describe("native OpenClaw hook entry", () => {
       const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
       try {
+        await expect(cliAction.mock.calls[0]?.[0](["--help"])).resolves.toBeUndefined();
+        expect(write).toHaveBeenCalledWith(expect.stringContaining("openclaw simplecli"));
+        expect(log).not.toHaveBeenCalled();
         await expect(cliAction.mock.calls[0]?.[0](["from-cli"])).resolves.toBeUndefined();
         expect(write).toHaveBeenCalledWith("printed:from-cli\n");
         expect(log).toHaveBeenCalledWith('{\n  "cli": "from-cli"\n}');

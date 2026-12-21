@@ -116,6 +116,7 @@ type CommandParams<Args = unknown> = {
   args: Args;
   context?: HermesRuntimeContext;
 };
+type CliCommandParams = CommandParams<string[]> & { registeredName?: string };
 type SkillParams = { plugin?: string; skill: string };
 type EventParams = { kwargs: Record<string, unknown>; context?: HermesRuntimeContext };
 type HookParams = EventParams & { hook: string };
@@ -125,7 +126,7 @@ type BridgeOperation =
   | { op: "list" }
   | ({ op: "call" } & ToolParams)
   | ({ op: "command" } & CommandParams)
-  | ({ op: "cliCommand" } & CommandParams<string[]>)
+  | ({ op: "cliCommand" } & CliCommandParams)
   | ({ op: "skill" } & SkillParams)
   | ({ op: "hook" } & HookParams)
   | ({ op: "middleware" } & MiddlewareParams);
@@ -149,10 +150,6 @@ class BridgeProcess {
 
   constructor(private readonly config: HermesBridgeConfig) {}
 
-  waitForExit(): Promise<void> {
-    return this.childExit;
-  }
-
   request<T>(request: BridgeRequest, options: { signal?: AbortSignal }): Promise<T> {
     const result = this.queue.then(() => this.execute<T>(request, options));
     this.queue = result.then(
@@ -162,8 +159,9 @@ class BridgeProcess {
     return result;
   }
 
-  reset(): void {
+  reset(): Promise<void> {
     this.stop(new Error("Babelfish adapter reset"));
+    return this.childExit;
   }
 
   private async execute<T>(request: BridgeRequest, options: { signal?: AbortSignal }): Promise<T> {
@@ -208,27 +206,25 @@ class BridgeProcess {
       env: { ...process.env, ...this.config.env },
       stdio: ["pipe", "pipe", "pipe"],
     });
-    let settleExit!: () => void;
-    this.childExit = new Promise<void>((resolve) => {
-      settleExit = resolve;
+    this.childExit = new Promise<void>(resolve => {
+      child.once("exit", () => resolve());
+      child.once("close", () => resolve());
+      child.once("error", () => {
+        if (child.pid === undefined) resolve();
+      });
     });
     child.unref();
-    (child.stdin as unknown as UnrefHandle).unref();
-    (child.stdout as unknown as UnrefHandle).unref();
-    (child.stderr as unknown as UnrefHandle).unref();
+    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+      (stream as unknown as UnrefHandle).unref();
+    }
     this.child = child;
     child.stdin.on("error", () => undefined);
     child.stderr.pipe(process.stderr);
     createInterface({ input: child.stdout }).on("line", (line) => this.handleLine(line));
     child.on("error", (error) => {
-      if (child.pid === undefined) {
-        settleExit();
-      }
-      this.stop(error);
+      if (this.child === child) this.stop(error);
     });
-    child.on("exit", () => settleExit());
     child.on("close", (code) => {
-      settleExit();
       if (this.child === child) {
         this.stop(new Error(`Babelfish adapter exited with ${code}`));
       }
@@ -275,15 +271,8 @@ function bridgeKey(config: HermesBridgeConfig): string {
   return JSON.stringify([config.python, config.installDir, config.timeoutMs, config.env]);
 }
 
-function requestLane(request: BridgeRequest): string {
-  if (!("context" in request) || !request.context) {
-    return "global";
-  }
-  return contextLane(request.context) ?? "global";
-}
-
-function contextLane(context: HermesRuntimeContext): string | undefined {
-  return context.sessionKey ?? context.sessionId ?? context.agentId;
+function contextLane(context?: HermesRuntimeContext): string | undefined {
+  return context?.sessionKey ?? context?.sessionId ?? context?.agentId;
 }
 
 export type HermesHelperOptions = {
@@ -303,19 +292,15 @@ function runHelper<T>(
     const bridge = new BridgeProcess(config);
     if (options.waitForExit) {
       const result = bridge.request<T>(request, options);
-      const occupancy = result.finally(() => {
-        bridge.reset();
-        return bridge.waitForExit();
-      }).then(
-        () => undefined,
-        () => undefined,
-      );
+      const reset = () => bridge.reset();
+      const occupancy = result.then(reset, reset);
       options.onOccupancy?.(occupancy);
       return result;
     }
-    return bridge.request<T>(request, options).finally(() => bridge.reset());
+    return bridge.request<T>(request, options).finally(() => { void bridge.reset(); });
   }
-  const key = `${bridgeKey(config)}:${requestLane(request)}`;
+  const lane = "context" in request ? contextLane(request.context) : undefined;
+  const key = `${bridgeKey(config)}:${lane ?? "global"}`;
   let bridge = bridgeProcesses.get(key);
   if (!bridge) {
     bridge = new BridgeProcess(config);
@@ -386,10 +371,10 @@ export function callHermesCommand(
 
 export function callHermesCliCommand(
   config: HermesBridgeConfig,
-  { plugin, command, args, context }: CommandParams<string[]>,
+  { plugin, command, args, context, registeredName }: CliCommandParams,
   options?: { signal?: AbortSignal },
 ): Promise<HermesCommandResult> {
-  return runHelper(config, { op: "cliCommand", plugin, command, args, context }, options);
+  return runHelper(config, { op: "cliCommand", plugin, command, args, context, registeredName }, options);
 }
 
 export function readHermesSkill(
