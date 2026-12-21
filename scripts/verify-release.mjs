@@ -9,7 +9,7 @@ import { inspectTarball, PACKAGE_NAME, PACKAGE_VERSION, REPOSITORY } from "./pac
 import { admitReleaseJobs, boundedFetch, github, outputs, pages, REPO, TAG, validateStatement, WORKFLOW } from "./release-common.mjs";
 
 assert.equal(process.version, "v26.15.1");
-assert.equal(execFileSync("npm", ["--version"], { encoding: "utf8" }).trim(), "11.19.1");
+assert.equal(execFileSync("npm", ["--version"], { encoding: "utf8" }).trim(), "11.21.3");
 assert.equal(process.env.GITHUB_REF_PROTECTED, "true");
 const directory = path.resolve(process.argv[2]);
 const proof = JSON.parse(await fs.readFile(path.join(directory, "package-proof.json"), "utf8"));

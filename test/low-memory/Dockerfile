@@ -1,10 +1,10 @@
-FROM node:22.23.4-bookworm-slim
+FROM node:22.24.0-bookworm-slim
 
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates git openssh-client python3 time \
   && rm -rf /var/lib/apt/lists/*
 
-RUN npm install --global npm@11.19.1
+RUN npm install --global npm@11.21.3
 
 WORKDIR /workspace
 

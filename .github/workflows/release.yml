@@ -38,13 +38,13 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Install release npm
-        run: npm install --global npm@11.19.1
+        run: npm install --global npm@11.21.3
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - name: Build, check, pack, and prove fresh consumer
         run: |
-          test "$(npm --version)" = 11.19.1
+          test "$(npm --version)" = 11.21.3
           npm ci
           npm run check
           npm run pack:check -- --out release-artifacts
@@ -76,7 +76,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Install release npm
-        run: npm install --global npm@11.19.1
+        run: npm install --global npm@11.21.3
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -95,7 +95,7 @@ jobs:
       - name: Build, check, pack, and prove fresh consumer once
         if: steps.discover.outputs.reuse == 'false'
         run: |
-          test "$(npm --version)" = 11.19.1
+          test "$(npm --version)" = 11.21.3
           npm ci
           npm run check
           npm run pack:check -- --out release-artifacts
@@ -140,7 +140,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Install release npm
-        run: npm install --global npm@11.19.1
+        run: npm install --global npm@11.21.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
@@ -161,7 +161,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = v26.15.1
-          test "$(npm --version)" = 11.19.1
+          test "$(npm --version)" = 11.21.3
           mkdir "${RUNNER_TEMP}/npm-empty" "${RUNNER_TEMP}/npm-home"
           touch "${RUNNER_TEMP}/npm-user.npmrc" "${RUNNER_TEMP}/npm-global.npmrc"
           export HOME="${RUNNER_TEMP}/npm-home"
@@ -303,7 +303,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Install release npm
-        run: npm install --global npm@11.19.1
+        run: npm install --global npm@11.21.3
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
