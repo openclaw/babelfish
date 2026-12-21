@@ -2,15 +2,17 @@
 
 ## Unreleased
 
+## 0.1.4 — 2026-12-21
+
+**Highlights:** Keep recovery copies when rollback fails, restore Hermes command help, and use a security-patched Node.js 26 for CI and release checks.
+
 - Retain the previous plugin and generated files for manual recovery when rollback fails during replacement or uninstall. Report leftover temporary files without undoing a completed change.
 - Return Hermes argparse help without invoking the command handler or interrupting the Python bridge.
-
+- Use Node.js 26.15.1 in CI and release verification to address CVE-2026-143945. Thanks @joshavant. #143
 - Align the packaged consumer’s Node types with development and refresh Node 22, Node 24 and npm 11 in CI.
-
-- Give routine dependency updates a seven-day Dependabot cooldown.
-
 - Refresh compatible runtime and test dependencies and pin setup-node 7.2.0 in CI and release validation. Thanks @dependabot.
 - Refresh compatible dependencies and paired CodeQL actions while retaining Node.js 22.19 support. Thanks @dependabot.
+- Give routine dependency updates a seven-day Dependabot cooldown.
 - Simplify the contributor pull request template around the problem, impact, rationale, and evidence while retaining validation requirements in the contribution guide. Thanks @hannesrudolph.
 
 ## 0.1.3 — 2026-11-25
