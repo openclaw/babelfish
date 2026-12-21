@@ -117,11 +117,7 @@ function commandBaseName(command: string): string {
 function commandName(params: { plugin: string; command: string; duplicates: Set<string> }): string {
   const cleaned = commandBaseName(params.command);
   const fallback = `babelfish_${sanitizeName(params.plugin)}_${sanitizeName(params.command)}`.toLowerCase();
-  const base = cleaned || fallback;
-  if (!params.duplicates.has(base)) {
-    return base;
-  }
-  return fallback;
+  return cleaned && !params.duplicates.has(cleaned) ? cleaned : fallback;
 }
 
 export function buildNativeToolEntries(list: HermesListResult): NativeToolEntry[] {
@@ -140,7 +136,7 @@ export function buildNativeToolEntries(list: HermesListResult): NativeToolEntry[
 function buildCommandEntries(
   list: HermesListResult,
   select: (plugin: HermesListResult["plugins"][number]) => HermesCommandSummary[],
-  reservedNames: string[] = [],
+  reservedNames: string[],
 ): GeneratedCommandEntry[] {
   const available = list.plugins.flatMap((plugin) => select(plugin)
     .filter((command) => command.available)
@@ -483,44 +479,52 @@ export async function regenerateNativeTools(
   };
   const registryTarget = registryPath(root);
   const manifestTarget = manifestPath(root);
-  const skillsTarget = path.join(root, "skills", "babelfish-generated");
-  const bundleSkillsTarget = path.join(root, "skills", "babelfish-bundles");
-  const backupRoot = path.join(root, `.babelfish-regenerate-${process.pid}-${Date.now()}`);
-  const previousRegistry = await readOptionalFile(registryTarget);
-  const previousManifest = await readOptionalFile(manifestTarget);
-  const hadSkills = fs.existsSync(skillsTarget);
-  if (hadSkills) {
-    await fsp.mkdir(backupRoot, { recursive: true });
-    await fsp.cp(skillsTarget, path.join(backupRoot, "skills"), { recursive: true });
-  }
-  const hadBundleSkills = fs.existsSync(bundleSkillsTarget);
-  if (hadBundleSkills) {
-    await fsp.mkdir(backupRoot, { recursive: true });
-    await fsp.cp(bundleSkillsTarget, path.join(backupRoot, "bundle-skills"), { recursive: true });
-  }
+  const files = await Promise.all([registryTarget, manifestTarget].map(async target => ({
+    target, contents: await readOptionalFile(target),
+  })));
+  const backupRoot = await fsp.mkdtemp(path.join(root, ".babelfish-regenerate-"));
+  const skills = [
+    ["babelfish-generated", "skills"],
+    ["babelfish-bundles", "bundle-skills"],
+  ].map(([name, key]) => {
+    const target = path.join(root, "skills", name);
+    return { target, backup: path.join(backupRoot, key), existed: fs.existsSync(target) };
+  });
+  let retain = false;
   try {
-    const manifestSkillDirs = await syncBundleSkills(bundlePlugins, root);
-    await fsp.writeFile(registryTarget, `${JSON.stringify(registry, null, 2)}\n`);
-    await writeManifest(
-      [...NATIVE_BRIDGE_TOOL_NAMES, ...tools.map((tool) => tool.name)],
-      manifestSkillDirs,
-      root,
-    );
-    await syncHermesSkills(config, root, list);
-  } catch (error) {
-    await restoreFile(registryTarget, previousRegistry);
-    await restoreFile(manifestTarget, previousManifest);
-    await fsp.rm(skillsTarget, { recursive: true, force: true });
-    await fsp.rm(bundleSkillsTarget, { recursive: true, force: true });
-    if (hadSkills) {
-      await fsp.cp(path.join(backupRoot, "skills"), skillsTarget, { recursive: true });
+    for (const { target, contents } of files) {
+      if (contents !== undefined) await fsp.writeFile(path.join(backupRoot, path.basename(target)), contents);
     }
-    if (hadBundleSkills) {
-      await fsp.cp(path.join(backupRoot, "bundle-skills"), bundleSkillsTarget, { recursive: true });
+    for (const { target, backup, existed } of skills) {
+      if (existed) await fsp.cp(target, backup, { recursive: true });
     }
-    throw error;
+    try {
+      const manifestSkillDirs = await syncBundleSkills(bundlePlugins, root);
+      await fsp.writeFile(registryTarget, `${JSON.stringify(registry, null, 2)}\n`);
+      await writeManifest([...NATIVE_BRIDGE_TOOL_NAMES, ...tools.map(tool => tool.name)], manifestSkillDirs, root);
+      await syncHermesSkills(config, root, list);
+    } catch (error) {
+      const restored = await Promise.allSettled([
+        ...files.map(({ target, contents }) => restoreFile(target, contents)),
+        ...skills.map(async ({ target, backup, existed }) => {
+          await fsp.rm(target, { recursive: true, force: true });
+          if (existed) await fsp.cp(backup, target, { recursive: true });
+        }),
+      ]);
+      const failures = restored.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+      if (failures.length) {
+        retain = true;
+        throw new AggregateError([error, ...failures],
+          `${String(error)} Generated files rollback failed: ${failures.join("; ")}. Backups retained at ${backupRoot}.`);
+      }
+      throw error;
+    }
   } finally {
-    await fsp.rm(backupRoot, { recursive: true, force: true });
+    if (!retain) {
+      await fsp.rm(backupRoot, { recursive: true, force: true, maxRetries: 3 }).catch((error: unknown) => {
+        console.warn(`Babelfish could not clean backup directory ${backupRoot}: ${String(error)}`);
+      });
+    }
   }
   return { generatedTools: tools.map((tool) => tool.name), restartRequired: true };
 }

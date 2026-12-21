@@ -12,7 +12,7 @@ import {
 } from "./hermes-python.js";
 import { syncHermesSkills } from "./skill-sync.js";
 
-export type HermesMcpRoute = {
+type HermesMcpRoute = {
   plugin: string;
   name: string;
 };
@@ -203,14 +203,8 @@ export async function createHermesMcpServer(config: HermesBridgeConfig): Promise
 
   server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
     if (request.params.name === "babelfish_plugins_list") {
-      return {
-        content: [
-          {
-            type: "text",
-            text: stringifyResult({ apps: [{ app: "hermes", ...(await listHermesPlugins(config)) }] }),
-          },
-        ],
-      };
+      const apps = [{ app: "hermes", ...(await listHermesPlugins(config)) }];
+      return { content: [{ type: "text", text: stringifyResult({ apps }) }] };
     }
 
     if (request.params.name === "babelfish_task_start") {
@@ -231,7 +225,7 @@ export async function createHermesMcpServer(config: HermesBridgeConfig): Promise
       const controller = new AbortController();
       occupyingTasks.add(id);
       tasks.set(id, { id, status: "running", startedAt, controller });
-      let occupancy: Promise<unknown> | undefined;
+      let occupancy: Promise<void> | undefined;
       const helperOptions = {
         signal: controller.signal,
         isolated: true as const,
@@ -245,33 +239,17 @@ export async function createHermesMcpServer(config: HermesBridgeConfig): Promise
         kind === "command"
           ? callHermesCommand(config, { plugin, command: name, args: args.args ?? "" }, helperOptions)
           : callHermesTool(config, { plugin, tool: name, args: args.args ?? {} }, helperOptions);
-      void run
-        .then(
-          (result) => {
-            if (tasks.get(id)?.status === "running") {
-              tasks.set(id, { id, status: "completed", startedAt, finishedAt: Date.now(), result });
-              trimFinishedTasks();
-            }
-          },
-          (error: unknown) => {
-            if (tasks.get(id)?.status === "running") {
-              tasks.set(id, {
-                id,
-                status: "failed",
-                startedAt,
-                finishedAt: Date.now(),
-                error: (error as Error).message,
-              });
-              trimFinishedTasks();
-            }
-          },
-        )
-        .catch(() => undefined);
-      void (occupancy ?? run)
-        .finally(() => {
-          occupyingTasks.delete(id);
-        })
-        .catch(() => undefined);
+      const finish = (outcome: { status: "completed"; result: unknown } | { status: "failed"; error: string }) => {
+        if (tasks.get(id)?.status !== "running") return;
+        tasks.set(id, { id, startedAt, finishedAt: Date.now(), ...outcome });
+        trimFinishedTasks();
+      };
+      void run.then(
+        result => finish({ status: "completed", result }),
+        (error: unknown) => finish({ status: "failed", error: error instanceof Error ? error.message : String(error) }),
+      );
+      const release = () => occupyingTasks.delete(id);
+      void (occupancy ?? run).then(release, release);
       return structuredResult({ id, status: "running" });
     }
 

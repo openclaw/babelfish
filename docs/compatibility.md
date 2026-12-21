@@ -43,6 +43,8 @@ Bundle paths must stay inside the plugin root, including after resolving skill-r
 | Supporting scripts, binaries, and assets | Full | Full | Full | Retained when referenced by an imported skill, hook, or MCP server |
 | Marketplace-native resolution | No | No | No | Install the plugin Git repository directly |
 
+Command-hook results, including blocking exit decisions, are retained when a hook exits without reading all stdin. When a decision hook cannot expand a variable, Babelfish keeps earlier results and continues to later hooks.
+
 ## Claude Code
 
 For installed Claude Code and Codex Stop hooks, upgrading changes
@@ -80,6 +82,8 @@ Babelfish reads `.codex-plugin/plugin.json`, declared or conventional skills, ho
 Codex app connector IDs are not MCP servers and have no equivalent Babelfish runtime surface.
 
 ## Hermes Agent
+
+Run `openclaw <imported-command> -- --help` to see the Python command’s argparse options without invoking its handler. The first `--` passes the remaining arguments through the OpenClaw command wrapper. Invalid arguments still report the parser diagnostic and fail. Both outcomes leave the bridge ready for another call.
 
 Turn preparation waits for the current session-start operation. A rejected start
 is reported once and removed only after settling, so later turns can retain
@@ -127,6 +131,10 @@ openclaw babelfish install hermes https://github.com/robbyczgw-cla/hermes-web-se
 `babelfish install` gives Git clones a 120-second deadline, including forced replacements. Unlike earlier releases, a healthy clone that takes longer must use `--clone-timeout-ms <ms>` or `OPENCLAW_BABELFISH_CLONE_TIMEOUT_MS` to raise the deadline. Values must be positive integer milliseconds up to 2147483647; every flag occurrence is validated, the last flag wins, and flags take precedence over the environment. A timeout terminates the Git process tree, removes staging, and leaves any existing installation and generated files unchanged.
 
 Restart OpenClaw after installing or removing a plugin. OpenClaw plugin metadata and tool contracts are process-stable, so Babelfish generates contracts for the next load.
+
+## Recovery after a failed rollback
+
+When an installation or removal fails, Babelfish tries to restore the previous plugin and generated files. If that restore also fails, stop further changes and inspect the recovery directory named in the error. The previous plugin is under `.babelfish-staging/<attempt>/old` in the install directory. Generated snapshots use `.babelfish-regenerate-*` in the package directory. Compare the saved files with the current installation before restoring them. Restart OpenClaw after recovery. A cleanup warning alone leaves the completed change in place.
 
 ## Optional MCP compatibility mode
 

@@ -507,16 +507,20 @@ describe.skipIf(process.platform === "win32")("executed shell variable regressio
     },
   );
 
-  it.each([
-    "printf '%s' \"`printf '%s' '${FLAG}'`\"",
-    "printf '%s' \"`printf '%s' \\${FLAG}`\"",
-  ])("keeps substituted backticks and dollars literal in %s", (source) => {
-    const value = "x`$(printf INJECTED)`y'\\z";
+  function expectLiteralOutput(source: string, value: string) {
     const command = expandSingleQuotedShellVariables(source, () => value, "linux");
     const result = spawnSync("/bin/sh", ["-lc", command], { encoding: "utf8" });
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(value);
+  }
+
+  it.each([
+    "printf '%s' \"`printf '%s' '${FLAG}'`\"",
+    "printf '%s' \"`printf '%s' \\${FLAG}`\"",
+  ])("keeps substituted backticks and dollars literal in %s", (source) => {
+    const value = "x`$(printf INJECTED)`y'\\z";
+    expectLiteralOutput(source, value);
   });
 
   it.each([
@@ -524,21 +528,13 @@ describe.skipIf(process.platform === "win32")("executed shell variable regressio
     "printf '%s' \"`cat <<'EOF'\n${FLAG}\nEOF\n`\"",
   ])("keeps nested backtick and document inserts literal in %s", (source) => {
     const value = "x`$(printf${IFS}INJECTED)`y'\\z";
-    const command = expandSingleQuotedShellVariables(source, () => value, "linux");
-    const result = spawnSync("/bin/sh", ["-lc", command], { encoding: "utf8" });
-    expect(result.stderr).toBe("");
-    expect(result.status).toBe(0);
-    expect(result.stdout).toBe(value);
+    expectLiteralOutput(source, value);
   });
 
   it("preserves escaped here-document values through the enclosing backtick layer", () => {
     const value = "$(printf INJECTED)";
     const source = "printf '%s' \"`cat <<EOF\n\\${FLAG}\nEOF\n`\"";
-    const command = expandSingleQuotedShellVariables(source, () => value, "linux");
-    const result = spawnSync("/bin/sh", ["-lc", command], { encoding: "utf8" });
-    expect(result.stderr).toBe("");
-    expect(result.status).toBe(0);
-    expect(result.stdout).toBe(value);
+    expectLiteralOutput(source, value);
   });
 
   it.each(["deny", "a; $(printf INJECTED)\nEOF\nprintf INJECTED"])(
@@ -565,11 +561,7 @@ describe.skipIf(process.platform === "win32")("executed shell variable regressio
 
   it.each(["cat <<EO\\\nF >/dev/null\nignored\nEOF\nprintf '%s' '${FLAG}'", "cat <<\"EO\\\nF\" >/dev/null\nignored\nEOF\nprintf '%s' '${FLAG}'", "cat <<\\\nEOF >/dev/null\nignored\nEOF\nprintf '%s' '${FLAG}'"])("removes continued delimiter words before locating the body (%s)", (source) => {
     const value = "x'; printf INJECTED; #";
-    const command = expandSingleQuotedShellVariables(source, () => value, "linux");
-    const result = spawnSync("/bin/sh", ["-lc", command], { encoding: "utf8" });
-    expect(result.stderr).toBe("");
-    expect(result.status).toBe(0);
-    expect(result.stdout).toBe(value);
+    expectLiteralOutput(source, value);
   });
 
   it("decodes legacy escape layers before identifying quotes", () => {

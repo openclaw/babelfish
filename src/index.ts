@@ -319,7 +319,8 @@ async function bundleHooks(eventName: string, event: unknown, ctx: unknown, matc
 
 function configurePromptHooks(api: OpenClawApi): void {
   promptHookEvaluator = undefined;
-  if (!api.runtime?.llm) return;
+  const llm = api.runtime?.llm;
+  if (!llm) return;
   const policy = api.config?.plugins?.entries?.babelfish?.llm;
   if (policy?.allowAgentIdOverride !== true || policy.allowModelOverride !== true) {
     api.logger?.warn(
@@ -343,7 +344,7 @@ function configurePromptHooks(api: OpenClawApi): void {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response;
     try {
-      response = await api.runtime!.llm!.complete({
+      response = await llm.complete({
         messages: [{ role: "user", content: prompt }],
         maxTokens: 300,
         temperature: 0,
@@ -397,7 +398,7 @@ function registerToolHooks(api: OpenClawApi): void {
   api.on("before_tool_call", async (event, ctx) => {
     const middlewareResult = await invokeMiddleware("tool_request", event, ctx);
     const rewrite = middlewareResult.results.map(record).find(
-      (decision) => decision.args !== null && typeof decision.args === "object" && !Array.isArray(decision.args),
+      (decision) => asObject(decision.args) !== undefined,
     );
     const hookEvent = rewrite ? { ...record(event), args: rewrite.args, params: rewrite.args } : event;
     const hookResult = await invokeHook("pre_tool_call", hookEvent, ctx);
@@ -419,15 +420,14 @@ function registerToolHooks(api: OpenClawApi): void {
       ctx,
       typeof rawEvent.toolName === "string" ? rawEvent.toolName : "",
     );
-    const importedDecisions = imported;
-    const importedBlock = importedDecisions.map(hookBlock).find((decision) => decision.block);
+    const importedBlock = imported.map(hookBlock).find((decision) => decision.block);
     if (block || importedBlock) {
       return {
         block: true,
         blockReason: block?.message ?? importedBlock?.reason ?? "Blocked by imported plugin hook",
       };
     }
-    const importedRewrite = importedDecisions.map(hookUpdatedInput).filter(Boolean).at(-1);
+    const importedRewrite = imported.map(hookUpdatedInput).filter(Boolean).at(-1);
     return rewrite || importedRewrite ? { params: importedRewrite ?? rewrite?.args } : undefined;
   });
 
@@ -533,6 +533,7 @@ export function registerHermesCliCommands(
         const result = await callHermesCliCommand(config, {
           plugin: entry.plugin,
           command: entry.originalName,
+          registeredName: entry.name,
           args,
           context: { workspace: process.cwd(), env: {} },
         });
@@ -703,32 +704,25 @@ function registerSessionHooks(api: OpenClawApi): void {
     })();
     await start.pending;
   });
-  api.on("session_end", async (event, ctx) => {
-    const runtimeContext = context(ctx);
-    const key = sessionKey(event, ctx);
-    const owner = key ? sessionStarts.get(key) : undefined;
-    try {
-      await invokeHermesHook(config, {
-        hook: "on_session_finalize",
-        kwargs: hermesKwargs(event),
-        context: runtimeContext,
-      });
-    } finally {
+  for (const name of ["session_end", "before_reset"] as const) {
+    api.on(name, async (event, ctx) => {
+      const runtimeContext = context(ctx);
+      const key = sessionKey(event, ctx);
+      const owner = key ? sessionStarts.get(key) : undefined;
+      const ending = name === "session_end";
       try {
-        const rawEvent = record(event);
-        const reason = rawEvent.reason;
-        const nextSessionId = rawEvent.nextSessionId;
-        if (typeof nextSessionId === "string") {
-          if (reason === "compaction") {
-            sessionStartSources.set(nextSessionId, "compact");
-          } else if (reason === "reset" || reason === "new") {
-            sessionStartSources.set(nextSessionId, "clear");
-          }
+        try {
+          await invokeHermesHook(config, {
+            hook: ending ? "on_session_finalize" : "on_session_reset",
+            kwargs: hermesKwargs(event),
+            context: runtimeContext,
+          });
+        } finally {
+          if (ending) await endBundleSession(event, ctx);
         }
-        await bundleHooks("SessionEnd", event, ctx, typeof reason === "string" ? reason : "");
       } finally {
         if (!key || sessionStarts.get(key) === owner) {
-          if (key) {
+          if (key && ending) {
             sessionStarts.delete(key);
             outputStyleBySession.delete(key);
             stopMonitors(key);
@@ -736,24 +730,17 @@ function registerSessionHooks(api: OpenClawApi): void {
           releaseHermesBridge(config, runtimeContext);
         }
       }
-    }
-  });
-  api.on("before_reset", async (event, ctx) => {
-    const runtimeContext = context(ctx);
-    const key = sessionKey(event, ctx);
-    const owner = key ? sessionStarts.get(key) : undefined;
-    try {
-      await invokeHermesHook(config, {
-        hook: "on_session_reset",
-        kwargs: hermesKwargs(event),
-        context: runtimeContext,
-      });
-    } finally {
-      if (!key || sessionStarts.get(key) === owner) {
-        releaseHermesBridge(config, runtimeContext);
-      }
-    }
-  });
+    });
+  }
+}
+
+async function endBundleSession(event: unknown, ctx: unknown) {
+  const { reason, nextSessionId } = record(event);
+  if (typeof nextSessionId === "string") {
+    if (reason === "compaction") sessionStartSources.set(nextSessionId, "compact");
+    else if (reason === "reset" || reason === "new") sessionStartSources.set(nextSessionId, "clear");
+  }
+  await bundleHooks("SessionEnd", event, ctx, typeof reason === "string" ? reason : "");
 }
 
 function registerMessageHooks(api: OpenClawApi): void {

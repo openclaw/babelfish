@@ -561,29 +561,29 @@ def _cli_command(payload: dict[str, Any]) -> dict[str, Any]:
     raw_args = payload.get("args", [])
     argv = raw_args if isinstance(raw_args, list) else shlex.split(str(raw_args))
 
-    parser = argparse.ArgumentParser(prog=f"openclaw hermes {plugin_dir.name} {command.name}")
+    registered_name = payload.get("registeredName") or command.name
+    parser = argparse.ArgumentParser(prog=f"openclaw {registered_name}")
     stdout = io.StringIO()
     stderr = io.StringIO()
-    if command.setup_fn is not None:
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            command.setup_fn(parser)
-    if command.handler_fn is not None:
-        parser.set_defaults(func=command.handler_fn)
-
-    try:
-        namespace = parser.parse_args([str(arg) for arg in argv])
-    except SystemExit as exc:
-        raise RuntimeError(f"Plugin CLI command parse failed with exit code {exc.code}") from exc
-
-    handler = getattr(namespace, "func", None)
-    if not callable(handler):
-        raise RuntimeError(f"Plugin CLI command '{wanted_command}' has no callable handler.")
-
     with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-        result = handler(namespace)
-    if inspect.isawaitable(result):
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            result = asyncio.run(result)
+        if command.setup_fn is not None:
+            command.setup_fn(parser)
+        if command.handler_fn is not None:
+            parser.set_defaults(func=command.handler_fn)
+        try:
+            namespace = parser.parse_args([str(arg) for arg in argv])
+        except SystemExit as exc:
+            if exc.code != 0:
+                message = f"Plugin CLI command parse failed with exit code {exc.code}"
+                raise RuntimeError(f"{message}\n{stderr.getvalue().strip()}".rstrip()) from exc
+            result = None
+        else:
+            handler = getattr(namespace, "func", None)
+            if not callable(handler):
+                raise RuntimeError(f"Plugin CLI command '{wanted_command}' has no callable handler.")
+            result = handler(namespace)
+            if inspect.isawaitable(result):
+                result = asyncio.run(result)
     return {
         "plugin": plugin_dir.name,
         "command": command.name,

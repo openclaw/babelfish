@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
+import { tempDir } from "../test/temp-dir.js";
 import { commitFixture } from "../test/git-fixtures.js";
 import { runBabelfishCli } from "./cli.js";
 import * as gitInstall from "./git-install.js";
@@ -11,17 +11,14 @@ vi.mock("./native-tools.js", () => ({
 
 let root: string;
 beforeEach(async () => {
-  root = await fs.mkdtemp(path.join(os.tmpdir(), "babelfish-cli-"));
+  root = await tempDir("babelfish-cli-");
   vi.stubEnv("OPENCLAW_BABELFISH_ROOT", path.join(root, "apps"));
   vi.stubEnv("OPENCLAW_BABELFISH_HERMES_PLUGIN_DIR", path.join(root, "hermes"));
   vi.stubEnv("OPENCLAW_BABELFISH_CLONE_TIMEOUT_MS", undefined);
   vi.stubEnv("GIT_CONFIG_GLOBAL", path.join(root, "gitconfig"));
   vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
 });
-afterEach(async () => {
-  vi.unstubAllEnvs();
-  await fs.rm(root, { recursive: true, force: true });
-});
+afterEach(() => vi.unstubAllEnvs());
 
 it("lists one app or all apps in discovery order", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});

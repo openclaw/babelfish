@@ -1,4 +1,4 @@
-# Babelfish 🐟 — Plugins, translated
+# Babelfish
 
 <p align="center">
   <img src="assets/babelfish-icon-v2.svg" alt="Babelfish mascot" width="220">
@@ -41,25 +41,18 @@ Installing an already installed name requires `--force`; a rejected duplicate le
 | Source contribution | OpenClaw behavior |
 | --- | --- |
 | Agent and MCP tools | Native tools that retain the source JSON schema. MCP inspection follows at most 50 tool pages within one request-timeout budget and rejects repeated cursors. |
-| Skills and support files | Hermes skills and native tools use the same plugin listing during a rebuild. Native OpenClaw skills with referenced files intact; Markdown frontmatter supports LF and Windows CRLF. Generated command, agent, and output-style descriptions support literal and folded YAML blocks, header comments, one-digit indentation indicators, and clip/strip/keep chomping. Plain descriptions retain trailing quotes, and single-quoted descriptions decode doubled apostrophes. Copied skill bodies and assets remain intact. In-root directory names such as `..skills` are supported. |
-| Prompt and terminal commands | User-invoked skills or top-level CLI commands when the source format supports them. OpenClaw discovers the management and generated Hermes CLI commands before starting the plugin runtime. Hermes MCP command tools accept optional `args`: omitted arguments, `{}`, or an empty `args` string pass `""`; explicit text is preserved. |
-| Compatible hooks | Matching lifecycle, prompt, tool, compaction, and subagent hooks. Claude prompt hooks insert the event JSON literally at each `$ARGUMENTS` placeholder. Discovery permits 50 unique hook files and eight nested directories. Command-hook stdin is capped at 1 MiB; oversized decision events fail closed. String commands use a login shell; `args` or a `command` array spawn without a shell. Single-quoted names inside `$(...)` and backticks are inserted. Windows copies those inserted values without a POSIX apostrophe escape. |
-| Compatible middleware | Request rewrites map to prompt and tool hooks. Hermes `transform_tool_result` maps to OpenClaw tool-result middleware. Terminal-only output hooks produce a startup warning. |
-| Hermes availability | Cancelling a request after a local encoding failure preserves the active Hermes session. An absent or empty install needs no Python for discovery or hooks; installed or unknown providers still require it, and failed pre-tool guards prevent execution. Hermes timeouts above the Node timer limit use the default 120 seconds. |
-| Session-start context | Turn preparation waits for an in-flight session start. A failed start warns once instead of poisoning later turns; successful start context is consumed once. Concurrent prepares cannot bypass a pending start or remove a newer one. |
-| Session monitors | Always-on Claude monitors keep at most 50 stdout lines and 1 MiB of queued context per session. A line over 1 MiB stops that monitor; consumed output does not count against future turns. |
-| Hook command expansion | An unresolved variable blocks PreToolUse, UserPromptSubmit, and Stop decisions while preserving earlier results and running later hooks. Observer expansion failures warn and continue. The POSIX shell expands bare and double-quoted references; Babelfish inserts single-quoted and escaped references as literal values, preserving installed deny guards. Windows retains native `cmd.exe` expansion semantics. Execution-error handling is unchanged. |
-| Stop hook decisions | On upgrade, installed Claude Code and Codex Stop hooks with `continue: false` finish the turn rather than request revision. This takes precedence over a block on the same hook only; a separate blocking hook still requests revision in either order. Pre-tool and prompt blocking is unchanged. |
-| Hermes MCP errors | Command and tool handler failures return a tool result with `isError: true`. Unknown tool names return JSON-RPC error `-32602`. |
-| Install options | Omit `--name` to use the source name. Missing values, conflicting names, and unexpected arguments stop the install before cloning, including with `--force`. |
-| Uninstall arguments | Pass one plugin name after the app. A second name or an option such as `--dry-run` stops the command before removal. |
+| Skills and support files | Native skills preserve copied Markdown bodies and assets. Generated descriptions support literal and folded YAML blocks, LF and CRLF. |
+| Prompt and terminal commands | User-invoked skills or top-level CLI commands. Hermes argparse help returns as text without invoking the handler. Invalid arguments still fail. |
+| Hooks and middleware | Lifecycle hooks, prompt and tool rewrites, compaction, subagent events and tool-result transforms. Unsupported terminal-only hooks produce a warning. |
+| Command hooks | Strings run in a login shell. Commands with `args` and command arrays run directly. Unresolved variables or oversized inputs block decision hooks. Observer failures warn and later hooks still run. |
+| Session context | Turn preparation waits for session start and consumes its context once. Monitors retain up to 50 lines and 1 MiB of pending context. |
+| Hermes availability | Empty installations need no Python for discovery. Installed or unverified providers require Python. Failed pre-tool guards block execution. |
+| Install and uninstall | Invalid arguments fail before mutation. If rollback itself fails, the error identifies retained backups for manual recovery. |
 | Unsupported behavior | Recorded during generation and reported at Gateway startup |
 
 Support differs by source app and surface. See the [compatibility reference](docs/compatibility.md) for the full matrix, source-specific behavior, configuration, and example plugins.
 
 The compatibility reference ships in the npm package. Release validation tests the actual tarball in a fresh production-only consumer; see [the release procedure](https://github.com/openclaw/babelfish/blob/main/docs/releasing.md).
-
-Command-hook results, including blocking exit decisions, are retained when a hook exits without reading all stdin.
 
 ## Trust and lifecycle
 
