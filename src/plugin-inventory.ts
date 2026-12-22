@@ -9,7 +9,7 @@ export async function listInstalledPlugins(config: BabelfishConfig, filter?: Sup
     return { app, plugins: plugins.map(summarizeBundlePlugin) };
   }
 
-  if (filter) return listApp(filter);
+  if (filter !== undefined) return listApp(filter);
   const apps = [];
   for (const app of SUPPORTED_APPS) apps.push(await listApp(app));
   return { apps };

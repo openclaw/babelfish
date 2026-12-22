@@ -100,7 +100,8 @@ if (process.argv[2] !== "--worker") {
   assert.equal((await fs.lstat(installed)).isSymbolicLink(), false);
   const dependencyLock = await json(path.join(consumer, "package-lock.json"));
   assert(Object.values(dependencyLock.packages).every((entry) => !entry.dev), "production-only installation");
-  assert.equal((await json(path.join(installed, "package.json"))).version, "0.1.4");
+  const installedVersion = (await json(path.join(installed, "package.json"))).version;
+  assert.equal(installedVersion, "0.1.4");
   for (const dependency of ["typescript", "vitest", "esbuild", "@types/node"]) {
     assert(!dependencyLock.packages[`node_modules/${dependency}`], "no development toolchain in consumer");
   }
@@ -111,6 +112,10 @@ if (process.argv[2] !== "--worker") {
   await fs.copyFile(path.join(installed, "dist", "bin.js"), standalone);
   assert.match(run(process.execPath, [standalone, "--help"]), /install.*<app>/s);
   assert.match(run(bin, ["--help"]), /install.*<app>/s);
+  assert.equal(run(bin, ["--version"]).trim(), installedVersion);
+  for (const command of ["list", "install", "uninstall", "mcp"]) {
+    assert.match(run(bin, [command, "--help"]), /^Usage:/);
+  }
   reportPhase("installed CLI entry points");
   const write = async (root, relative, contents) => {
     await fs.mkdir(path.dirname(path.join(root, relative)), { recursive: true });

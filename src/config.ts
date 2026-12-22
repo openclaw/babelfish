@@ -10,7 +10,7 @@ export function isSupportedApp(value: unknown): value is SupportedApp {
 
 export function requireApp(value: unknown): SupportedApp {
   if (isSupportedApp(value)) return value;
-  throw new Error(`Unsupported app: ${String(value || "(missing)")}`);
+  throw new Error(`Unsupported app: ${String(value ?? "").trim() || "(missing)"}. Expected ${SUPPORTED_APPS.join(", ")}.`);
 }
 
 export type BabelfishConfig = {
@@ -37,13 +37,20 @@ export function appInstallDir(config: BabelfishConfig, app: SupportedApp): strin
   return app === "hermes" ? config.installDir : path.join(config.rootDir ?? path.dirname(config.installDir), app);
 }
 
+function configuredDirectory(key: string, fallback: string): string {
+  const value = process.env[key];
+  if (value === undefined) return fallback;
+  if (!value.trim()) throw new Error(`${key} requires a non-empty directory`);
+  return expandHome(value);
+}
+
 export function resolveConfig(): BabelfishConfig {
   const defaultRoot = path.join(os.homedir(), ".openclaw", "babelfish");
   const defaultTimeoutMs = 120_000;
   const timeout = Number.parseInt(process.env.OPENCLAW_BABELFISH_HERMES_TIMEOUT_MS ?? "", 10) || defaultTimeoutMs;
   return {
-    installDir: expandHome(process.env.OPENCLAW_BABELFISH_HERMES_PLUGIN_DIR ?? path.join(defaultRoot, "hermes")),
-    rootDir: expandHome(process.env.OPENCLAW_BABELFISH_ROOT ?? defaultRoot),
+    installDir: configuredDirectory("OPENCLAW_BABELFISH_HERMES_PLUGIN_DIR", path.join(defaultRoot, "hermes")),
+    rootDir: configuredDirectory("OPENCLAW_BABELFISH_ROOT", defaultRoot),
     python: process.env.OPENCLAW_BABELFISH_HERMES_PYTHON ?? "python3",
     timeoutMs: timeout > 2_147_483_647 ? defaultTimeoutMs : Math.max(1000, timeout),
     env: {},
