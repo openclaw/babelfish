@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use CodeQL Action 4.39.7 for the upstream fix to token redaction in debug artifacts.
+
 ## 0.1.4 — 2026-12-21
 
 **Highlights:** Keep recovery copies when rollback fails, restore Hermes command help, and use a security-patched Node.js 26 for CI and release checks.
