@@ -110,3 +110,32 @@ describe("babelfish install clone timeout", () => {
     }
   });
 });
+
+it.each(["", "  "])("rejects an explicit blank app %j instead of listing everything", async (app) => {
+  await expect(runBabelfishCli(["list", app])).rejects.toThrow(/Unsupported app/);
+});
+
+it.each(["list", "install", "uninstall", "mcp"])("prints %s help before opening plugin state", async (command) => {
+  vi.stubEnv("OPENCLAW_BABELFISH_ROOT", "");
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    for (const flag of ["--help", "-h"]) {
+      await runBabelfishCli([command, flag]);
+      expect(log).toHaveBeenLastCalledWith(expect.stringContaining(`babelfish ${command}`));
+    }
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(await fs.readdir(root)).toEqual([]);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it.each([
+  ["list", "codex", "extra"],
+  ["mcp", "extra"],
+  ["install", "codex", " "],
+  ["uninstall", "codex", ""],
+])("rejects malformed %s arguments before discovery or changes", async (...args) => {
+  await expect(runBabelfishCli(args)).rejects.toThrow(/Unexpected|requires/);
+  expect(await fs.readdir(root)).toEqual([]);
+});

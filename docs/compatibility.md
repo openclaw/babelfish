@@ -111,6 +111,8 @@ export OPENCLAW_BABELFISH_HERMES_PYTHON=/path/to/python3
 export OPENCLAW_BABELFISH_HERMES_TIMEOUT_MS=120000
 ```
 
+Leave `OPENCLAW_BABELFISH_ROOT` (Claude Code and Codex) and `OPENCLAW_BABELFISH_HERMES_PLUGIN_DIR` (Hermes) unset to use their defaults. An empty or whitespace-only directory override is an error.
+
 Hermes deadlines above the maximum Node timer of 2,147,483,647 ms use the default 120 seconds.
 
 Compatible lifecycle, tool, message, run, subagent, and middleware callbacks map to their matching OpenClaw hooks. Unmatched approval, kanban, execution, LLM request, and output-transform callbacks produce startup warnings.

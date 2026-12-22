@@ -1,3 +1,4 @@
+import packageJson from "../package.json" with { type: "json" };
 import { inspectBundlePlugin, summarizeBundlePlugin, validateBundlePluginDirectory } from "./bundle-plugins.js";
 import { appInstallDir, requireApp, resolveConfig } from "./config.js";
 import {
@@ -48,6 +49,7 @@ function parseInstallOptions(flags: string[]) {
 function usage(): string {
   return [
     "Usage:",
+    "  babelfish --version",
     "  babelfish mcp",
     "  babelfish list [app]",
     "  babelfish install <app> <source> [--name <name>] [--force] [--clone-timeout-ms <ms>]",
@@ -57,21 +59,26 @@ function usage(): string {
 
 export async function runBabelfishCli(args: string[]): Promise<void> {
   const command = args[0];
-  if (!command || command === "-h" || command === "--help") {
+  if (command === undefined || args.includes("-h") || args.includes("--help")) {
     console.log(usage());
     return;
   }
+  if (command === "--version" && args.length === 1) {
+    console.log(packageJson.version);
+    return;
+  }
 
-  const config = resolveConfig();
   if (command === "mcp") {
+    if (args.length > 1) throw new Error(`Unexpected mcp argument: ${args[1]}`);
     const { startHermesMcpServer } = await import("./mcp-server.js");
-    await startHermesMcpServer(config);
+    await startHermesMcpServer(resolveConfig());
     return;
   }
 
   if (command === "list") {
-    const app = args[1] ? requireApp(args[1]) : undefined;
-    console.log(JSON.stringify(await listInstalledPlugins(config, app), null, 2));
+    if (args.length > 2) throw new Error(`Unexpected list argument: ${args[2]}`);
+    const app = args[1] === undefined ? undefined : requireApp(args[1]);
+    console.log(JSON.stringify(await listInstalledPlugins(resolveConfig(), app), null, 2));
     return;
   }
 
@@ -80,9 +87,10 @@ export async function runBabelfishCli(args: string[]): Promise<void> {
   }
   const app = requireApp(args[1]);
   const target = args[2];
-  if (!target || target.startsWith("--")) {
-    throw new Error(usage());
+  if (!target?.trim() || target.startsWith("--")) {
+    throw new Error(command === "install" ? "install requires a plugin source" : "uninstall requires a plugin name");
   }
+  const config = resolveConfig();
   let generated: Awaited<ReturnType<typeof regenerateNativeTools>> | undefined;
   const options = {
     installDir: appInstallDir(config, app),

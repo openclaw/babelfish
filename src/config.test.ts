@@ -32,3 +32,16 @@ describe("resolveConfig", () => {
     },
   );
 });
+
+it.each(["OPENCLAW_BABELFISH_ROOT", "OPENCLAW_BABELFISH_HERMES_PLUGIN_DIR"])(
+  "rejects a blank %s instead of using a relative path", (key) => {
+    try {
+      for (const value of ["", "   "]) {
+        vi.stubEnv(key, value);
+        expect(resolveConfig).toThrow(key);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);

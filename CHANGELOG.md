@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reject blank app filters and plugin directories, and report extra list or MCP arguments. Only an omitted app lists every app.
+- Show standalone subcommand help without running the command, and print the installed version with `babelfish --version`.
+- Refresh the locked Hono Node server, Vite and Rolldown dependencies after the seven-day cooldown.
 - Use CodeQL Action 4.39.7 for the upstream fix to token redaction in debug artifacts.
 
 ## 0.1.4 — 2026-12-21

@@ -21,6 +21,8 @@ openclaw plugins install npm:@openclaw/babelfish
 
 Restart OpenClaw after installation. Babelfish requires Node.js 22.19 or newer.
 
+OpenClaw may ask you to confirm the npm source and review plugin capabilities. Non-interactive installs can stop at these prompts.
+
 ## Quick start
 
 Import a plugin from its Git repository, then inspect what Babelfish found:
@@ -47,7 +49,7 @@ Installing an already installed name requires `--force`; a rejected duplicate le
 | Command hooks | Strings run in a login shell. Commands with `args` and command arrays run directly. Unresolved variables or oversized inputs block decision hooks. Observer failures warn and later hooks still run. |
 | Session context | Turn preparation waits for session start and consumes its context once. Monitors retain up to 50 lines and 1 MiB of pending context. |
 | Hermes availability | Empty installations need no Python for discovery. Installed or unverified providers require Python. Failed pre-tool guards block execution. |
-| Install and uninstall | Invalid arguments fail before mutation. If rollback itself fails, the error identifies retained backups for manual recovery. |
+| Plugin management | Omit the app to list all apps. Blank app filters and directory overrides fail. Help exits before discovery or changes. If rollback fails, the error identifies retained backups for manual recovery. |
 | Unsupported behavior | Recorded during generation and reported at Gateway startup |
 
 Support differs by source app and surface. See the [compatibility reference](docs/compatibility.md) for the full matrix, source-specific behavior, configuration, and example plugins.
@@ -68,6 +70,9 @@ Babelfish does not expose install or uninstall as agent tools. The read-only `ba
 | `openclaw babelfish install <app> <git-url> [--name <name>] [--force] [--clone-timeout-ms <ms>]` | Install a source plugin from Git. Clone waits 120 seconds by default; pass `--clone-timeout-ms` or set `OPENCLAW_BABELFISH_CLONE_TIMEOUT_MS` for a slower healthy remote |
 | `openclaw babelfish uninstall <app> <name>` | Remove an imported plugin |
 | `babelfish mcp` | Start the optional Hermes-only stdio MCP server; background tasks allow eight isolated processes, including children still exiting after completion or stop |
+| `babelfish --version` | Print the installed package version |
+
+The standalone `babelfish` CLI also supports `list`, `install`, and `uninstall`. Use `--help` or `-h` on any subcommand for usage. For scripts, `babelfish list "$app"` reports an error if the variable is empty or contains only whitespace.
 
 The standalone MCP server is a compatibility fallback for MCP clients; native OpenClaw loading remains the recommended path. See [Manual MCP server](mcp/README.md) for setup and limitations. Task results become available when the helper returns; its concurrency slot remains occupied until the child exits.
 
