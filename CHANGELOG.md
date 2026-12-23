@@ -2,10 +2,15 @@
 
 ## Unreleased
 
-- Reject blank app filters and plugin directories, and report extra list or MCP arguments. Only an omitted app lists every app.
+## 0.1.5 — 2026-12-23
+
+**Highlights:** CLI help no longer runs commands, blank filters no longer list every app, and a CodeQL security update fixes token redaction in debug artifacts.
+
 - Show standalone subcommand help without running the command, and print the installed version with `babelfish --version`.
-- Refresh the locked Hono Node server, Vite and Rolldown dependencies after the seven-day cooldown.
+- Reject blank app filters and plugin directories, and report extra list or MCP arguments. Only an omitted app lists every app.
 - Use CodeQL Action 4.39.7 for the upstream fix to token redaction in debug artifacts.
+  Thanks @vincentkoc. #148
+- Refresh the locked Hono Node server, Vite and Rolldown dependencies after the seven-day cooldown.
 
 ## 0.1.4 — 2026-12-21
 
