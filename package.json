@@ -1,6 +1,6 @@
 {
   "name": "@openclaw/babelfish",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "packageManager": "npm@11.21.3",
   "description": "Use plugins from supported coding and agent apps in OpenClaw",
   "license": "MIT",
